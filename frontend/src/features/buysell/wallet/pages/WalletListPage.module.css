@@ -1,0 +1,143 @@
+.list {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 8px;
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+}
+
+.round {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
+}
+
+.title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.notice {
+    margin: 0;
+    padding: 10px 14px;
+    border-radius: var(--radius-control);
+    background: var(--accent-soft);
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.rows {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+}
+
+.empty {
+    margin: 48px 0 8px;
+    font-size: 16px;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--surface);
+}
+.tabs button {
+    min-height: 44px;
+    border: 0;
+    border-radius: inherit;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    cursor: pointer;
+}
+.tabs button:focus:not(:focus-visible) {
+    outline: none;
+}
+.tabs button:focus-visible {
+    outline: 2px solid var(--text-muted);
+    outline-offset: -3px;
+}
+.tabs button[aria-pressed="true"] {
+    background: var(--panel);
+    color: var(--text);
+    font-weight: 600;
+
+}
+
+@media (max-width: 768px) {
+    .list {
+        padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+    }
+}
+
+.header { position: relative; }
+.picker { flex-shrink: 0; }
+.popover {
+    position: absolute;
+    inset-inline-end: 0;
+    top: calc(100% + 6px);
+    z-index: 3;
+    width: min(320px, 100%);
+    padding: 6px;
+    box-sizing: border-box;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+
+}
+
+:global(.androidWallet) .header { min-height: 0; height: 0; }
+:global(.androidWallet) .header > :not(.picker) { display: none; }
+:global(.androidWallet) .picker {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 5;
+}
+:global(.androidWallet) .picker > button {
+    width: 56px;
+    height: 56px;
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: var(--shadow-small);
+}
+:global(.androidWallet) .popover {
+    width: min(320px, calc(100vw - 40px));
+    top: auto;
+    bottom: calc(100% + 10px);
+}
+:global(.androidWallet) .rows { padding-bottom: 74px; }
+
+.listTools { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }

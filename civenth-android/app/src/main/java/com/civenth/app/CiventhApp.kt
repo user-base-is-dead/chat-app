@@ -19,7 +19,7 @@ class CiventhApp : Application() {
     }
 
     private val tokens by lazy { TokenStore(this) }
-    private val api by lazy { ApiClient(tokens) }
+    internal val api by lazy { ApiClient(tokens) }
 
     val http get() = api.http
     val auth by lazy { AuthRepository(api, tokens) }

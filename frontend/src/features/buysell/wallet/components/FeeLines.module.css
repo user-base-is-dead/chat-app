@@ -1,0 +1,43 @@
+.lines {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 14px;
+}
+
+.lines div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.lines dt {
+    flex-shrink: 0;
+    color: var(--text-muted);
+}
+
+.lines dd {
+    min-width: 0;
+    margin: 0;
+    font-weight: 600;
+    text-align: right;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+
+.lines .total {
+    margin-top: 2px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 16px;
+}
+
+.lines .total dt {
+    font-weight: 600;
+    color: var(--text);
+}
+
+.lines .total dd {
+    font-weight: 700;
+}

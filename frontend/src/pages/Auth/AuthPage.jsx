@@ -4,6 +4,7 @@ import logo from '../../assets/logo.png'
 import Input from "../../components/Input/Input"
 import { login, register } from "../../api/auth"
 import Spinner from "../../components/Spinner/Spinner"
+import ThemeSwitch from "../../components/ThemeSwitch/ThemeSwitch"
 
 function AuthPage({ onLogin }) {
 
@@ -78,11 +79,12 @@ function AuthPage({ onLogin }) {
 
     return (
         <div className={styles.page}>
+            <ThemeSwitch className={styles.themeSwitch} />
             <section className={leaving ? `${styles.brand} ${styles.brandLeave}` : styles.brand}>
                 <div className={styles.shapes} aria-hidden="true">
                     <span /><span /><span /><span /><span /><span />
                 </div>
-                <img className={styles.brandLogo} src={logo} alt="" />
+                <img className={styles.brandLogo} data-civenth-logo="" src={logo} alt="" />
                 <p className={styles.brandLine}>
                     Simple chats<br />with your<br /><span className={styles.brandColor}>people.</span>
                 </p>
@@ -93,7 +95,7 @@ function AuthPage({ onLogin }) {
 
                         {/* header */}
 
-                        <div key={mode} className={styles.logo}><img src={logo} alt="Civenth logo" /></div>
+                        <div key={mode} className={styles.logo}><img data-civenth-logo="" src={logo} alt="Civenth logo" /></div>
                         <h1 className={styles.title}>Civenth</h1>
                         <p key={`sub-${mode}`} className={styles.subtitle}>{mode === 'login' ? 'Sign in to continue' : 'Create a new account'}</p>
 

@@ -1,0 +1,1 @@
+ALTER TABLE wallet_transfers ADD COLUMN fee_exact BOOLEAN NOT NULL DEFAULT FALSE;

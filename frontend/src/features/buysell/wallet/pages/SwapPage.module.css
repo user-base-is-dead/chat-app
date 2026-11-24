@@ -1,0 +1,86 @@
+.pick,
+.choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.pick span:nth-child(2),
+.choice span:nth-child(2) {
+    flex: 1;
+}
+
+.pick small,
+.choice small {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.choices {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.slippages {
+    display: flex;
+    gap: 8px;
+}
+
+.slip {
+    flex: 1;
+    padding: 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.slipActive {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.rows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--panel);
+}
+
+.rows div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    font-size: 14.5px;
+}
+
+.rows dt {
+    color: var(--text-muted);
+}
+
+.rows dd {
+    margin: 0;
+    font-weight: 600;
+    text-align: right;
+}

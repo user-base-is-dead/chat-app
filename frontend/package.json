@@ -11,9 +11,16 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.5",
+    "@noble/ciphers": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@scure/base": "1.2.6",
+    "@scure/bip39": "1.6.0",
+    "@trustwallet/wallet-core": "4.10.0",
+    "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "unicode-emoji-json": "^0.9.0"
+    "unicode-emoji-json": "^0.9.0",
+    "viem": "2.58.4"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",

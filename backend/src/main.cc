@@ -5,6 +5,9 @@
 #include "core/http/ApiError.h"
 #include "core/database/Database.h"
 #include "core/security/Password.h"
+#include "features/buysell/wallet/activity/MovementScanner.h"
+#include "features/buysell/wallet/chain/ListedTokens.h"
+#include "features/buysell/wallet/chain/Network.h"
 #include "features/realtime/Hub.h"
 
 int main()
@@ -12,6 +15,9 @@ int main()
     drogon::app().loadConfigFile("config/config.json");
     core::config::load();
     core::security::init();
+    features::buysell::wallet::loadNetworks();
+    features::buysell::wallet::loadCoins();
+    features::buysell::wallet::loadListedTokens();
 
     drogon::app().registerHandler(
         "/v1/health",
@@ -56,6 +62,7 @@ int main()
             features::realtime::hub().broadcast("app.version", data);
         });
         core::app::startVersionWatch();
+        features::buysell::wallet::startMovementScanner();
     });
 
     drogon::app().run();

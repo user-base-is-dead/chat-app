@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import styles from './ChatPage.module.css'
 import Sidebar from '../../components/Sidebar/Sidebar'
 import ChatHeader from '../../components/ChatHeader/ChatHeader'
@@ -8,6 +8,8 @@ import ChatWelcome from '../../components/ChatWelcome/ChatWelcome'
 import RequestActions from '../../components/RequestActions/RequestActions'
 import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog'
 import { APP_PLATFORM, checkVersion } from '../../utils/appUpdate'
+import { keptState, SectionContext } from '../../utils/section'
+import { readPlace, savePlace } from '../../utils/place'
 import UnrestrictBar from '../../components/UnrestrictBar/UnrestrictBar'
 import AccountBar from '../../components/AccountBar/AccountBar'
 import UserInfo from '../../components/UserInfo/UserInfo'
@@ -244,6 +246,8 @@ function ChatPage({ user, onLogout, onUserChange, onAccountGone }) {
     const [pinnedByChat, setPinnedByChat] = useState({})
     const [forwarding, setForwarding] = useState(null)
     const pendingJump = useRef(null)
+    const { section } = useContext(SectionContext)
+    const restoring = useRef('')
     const linkTarget = useRef(window.location.pathname.match(MESSAGE_PATH))
     const realtimeRef = useRef(null)
     const realtimeHandlers = useRef(null)
@@ -346,7 +350,7 @@ function ChatPage({ user, onLogout, onUserChange, onAccountGone }) {
     }, [selectedChatId, user.id])
 
     useEffect(() => {
-        window.history.replaceState(null, '')
+        window.history.replaceState(keptState(), '')
         const handlePopState = () => {
             const state = window.history.state
             const closing = !state?.chatOpen && !state?.infoOpen && openChatRef.current !== null
@@ -480,7 +484,7 @@ function ChatPage({ user, onLogout, onUserChange, onAccountGone }) {
     const openChat = (chat) => {
         if (document.activeElement?.matches('input')) document.activeElement.blur()
         if (chat.id === selectedChatId) return
-        if (!selectedChatId) window.history.pushState({ chatOpen: true }, '')
+        if (!selectedChatId && !window.history.state?.chatOpen) window.history.pushState({ chatOpen: true }, '')
         const source = document.querySelector(`[data-chat-id="${chat.id}"] [data-avatar]`)
         morphChange(source, () => {
             if (chat.unreadCount > 0) setMessagesByChat((prev) => ({ ...prev, [chat.id]: undefined }))
@@ -1155,6 +1159,38 @@ function ChatPage({ user, onLogout, onUserChange, onAccountGone }) {
         window.history.replaceState(null, '', '/')
         openLink(chatId, messageId)
     })
+
+    const restoreChat = async () => {
+        const saved = readPlace(user.id).chat
+        const wanted = saved && !selectedChatId && !linkTarget.current && window.history.state?.chatOpen
+        const chat = wanted && chats.find((c) => c.id === saved.id)
+        if (chat) {
+            restoring.current = 'done'
+            if (saved.roomId) setRailGroupId(saved.roomId)
+            openChat(chat)
+            return
+        }
+        if (wanted && restoring.current === 'channels') return
+        if (!wanted || !saved.roomId || !chats.some((c) => c.id === saved.roomId)) {
+            restoring.current = 'done'
+            return
+        }
+        restoring.current = 'channels'
+        const list = await loadChannels(saved.roomId)
+        if (!list?.channels.some((channel) => channel.id === saved.id)) restoring.current = 'done'
+    }
+
+    useEffect(() => {
+        if (restoring.current === 'done' || section !== 'chat' || chatsLoading || chats.length === 0) return
+        restoreChat()
+    })
+
+    const openId = selectedChat?.id ?? null
+    const openRoomId = selectedChat?.roomId ?? null
+
+    useEffect(() => {
+        if (openId) savePlace(user.id, { chat: { id: openId, roomId: openRoomId } })
+    }, [openId, openRoomId, user.id])
 
     const toggleMessagePin = async (message) => {
         const chatId = selectedChatId

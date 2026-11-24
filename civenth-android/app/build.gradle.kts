@@ -74,6 +74,16 @@ android {
     }
 }
 
+val walletBundleDir = layout.buildDirectory.dir("generated/walletAssets")
+val walletBundle by tasks.registering(Exec::class) {
+    workingDir("../../frontend")
+    inputs.files(fileTree("../../frontend/src"), file("../../frontend/android-wallet.html"), file("../../frontend/vite.wallet.config.js"), file("../../frontend/vite.walletProto.js"), file("../../frontend/package-lock.json"))
+    outputs.dir(walletBundleDir)
+    commandLine("node", "node_modules/vite/bin/vite.js", "build", "--config", "vite.wallet.config.js", "--outDir", walletBundleDir.get().dir("wallet").asFile, "--emptyOutDir")
+}
+android.sourceSets["main"].assets.srcDir(walletBundleDir.get().asFile)
+tasks.named("preBuild").configure { dependsOn(walletBundle) }
+
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

@@ -230,7 +230,11 @@ fun SyncFailure(model: ChatsViewModel) {
 
 @Composable
 fun ScreenTitle(title: String, model: ChatsViewModel, count: Int = 0) {
-    val label = model.syncLabel
+    SectionHeader(title, model.syncLabel, count)
+}
+
+@Composable
+internal fun SectionHeader(title: String, label: String = "", count: Int = 0) {
     androidx.compose.ui.layout.Layout(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).height(54.dp),
         content = {
@@ -262,7 +266,7 @@ fun ScreenTitle(title: String, model: ChatsViewModel, count: Int = 0) {
 }
 
 @Composable
-private fun HeaderMenu() {
+internal fun HeaderMenu() {
     var center by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     Box(
         contentAlignment = Alignment.Center,

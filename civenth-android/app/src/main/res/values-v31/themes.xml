@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Civenth" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/canvas</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#FF131313</item>
+    </style>
+</resources>

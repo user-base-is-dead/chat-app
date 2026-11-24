@@ -27,6 +27,18 @@ void load()
 
     const char *envFcm = std::getenv("CIVENTH_FCM_KEY");
     current.fcmKeyFile = envFcm ? envFcm : custom.get("fcm_key_file", "").asString();
+
+    const char *envNetwork = std::getenv("CIVENTH_WALLET_NETWORK");
+    current.walletNetwork = envNetwork ? envNetwork : custom.get("wallet_network", "testnet").asString();
+    if (current.walletNetwork != "testnet" && current.walletNetwork != "mainnet")
+        throw std::runtime_error("wallet_network must be testnet or mainnet");
+
+    const char *envRpc = std::getenv("CIVENTH_WALLET_RPC");
+    current.walletRpc = envRpc ? envRpc : custom.get("wallet_rpc", "").asString();
+    const char *envRelayer = std::getenv("CIVENTH_RELAYER_URL");
+    current.relayerUrl = envRelayer ? envRelayer : custom.get("relayer_url", "http://127.0.0.1:8090").asString();
+    const char *envAccess = std::getenv("CIVENTH_RELAYER_ACCESS");
+    current.relayerAccessFile = envAccess ? envAccess : custom.get("relayer_access_file", "relayer/data/access.txt").asString();
 }
 
 const Settings &settings()

@@ -14,7 +14,7 @@ const options = {
     },
     delete: {
         title: 'Delete account',
-        text: 'Your account and profile are deleted forever and you are logged out on every device. People you talked to keep their chats, shown as Deleted Account. This cannot be undone.',
+        text: 'Your account and profile are deleted forever and you are logged out on every device. People you talked to keep their chats, shown as Deleted Account. If you have crypto wallets here, copy their 12 words first or you lose access to the coins. This cannot be undone.',
         confirm: 'Delete account forever',
         action: deleteAccount,
     },

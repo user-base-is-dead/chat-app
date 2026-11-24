@@ -80,7 +80,6 @@ class MainActivity : ComponentActivity() {
                         } else {
                             AppRoot()
                             NotificationsPage()
-                            com.civenth.app.ui.main.MenuScreen()
                         }
                         androidx.compose.runtime.key(launchCount.intValue) { LaunchLogo() }
                     }
@@ -98,7 +97,7 @@ private fun LaunchLogo() {
         modifier = Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }.background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.mipmap.ic_launcher_foreground), null,
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.logo), null,
             Modifier.size(96.dp).graphicsLayer { scaleX = 1f + (1f - fade.value) * 0.08f; scaleY = scaleX })
     }
 }
@@ -121,7 +120,10 @@ private fun AppRoot(session: SessionViewModel = viewModel()) {
                 Button(onClick = session::restore) { Text("Retry") }
             }
         }
-        current is SessionState.LoggedIn -> MainScreen(current.user, session::restore, session::loggedIn, session::accountGone, session::logout)
+        current is SessionState.LoggedIn -> Box(Modifier.fillMaxSize()) {
+            MainScreen(current.user, session::restore, session::loggedIn, session::accountGone, session::logout)
+            com.civenth.app.ui.main.MenuScreen(current.user.id)
+        }
         }
     }
 }

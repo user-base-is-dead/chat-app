@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react'
+import { useContext, useId, useRef } from 'react'
 import CloseIcon from '../Icons/CloseIcon'
 import styles from './BottomTabs.module.css'
 import MoreIcon from '../Icons/MoreIcon'
@@ -8,6 +8,7 @@ import GroupsIcon from '../Icons/GroupsIcon'
 import ChannelsIcon from '../Icons/ChannelsIcon'
 import SettingsIcon from '../Icons/SettingsIcon'
 import ChevronIcon from '../Icons/ChevronIcon'
+import { SectionContext } from '../../utils/section'
 import logo from '../../assets/logo.png'
 
 const tabs = [
@@ -18,12 +19,13 @@ const tabs = [
 ]
 
 const menuOptions = [
-    { name: 'Chat', ready: true },
-    { name: 'Crypto Cold Wallet', ready: false },
-    { name: 'Buy & Sell', ready: false },
+    { id: 'chat', name: 'Chat' },
+    { id: 'wallet', name: 'Crypto Wallet' },
+    { id: null, name: 'Buy & Sell' },
 ]
 
 export function MoreMenu({ className = styles.more }) {
+    const { section, openSection } = useContext(SectionContext)
     const titleId = useId()
     const menu = useRef(null)
     const openMenu = (event) => {
@@ -35,6 +37,10 @@ export function MoreMenu({ className = styles.more }) {
         dialog.style.setProperty('--trigger-height', bounds.height + 'px')
         dialog.showModal()
     }
+    const choose = (id) => {
+        menu.current.close()
+        openSection(id)
+    }
     return (<>
             <button type="button" className={className} aria-label="More" aria-haspopup="dialog" onClick={openMenu}>
                 <MoreIcon />
@@ -43,18 +49,18 @@ export function MoreMenu({ className = styles.more }) {
                 <button type="button" className={styles.closeMenu} aria-label="Close" onClick={() => menu.current.close()}><CloseIcon /></button>
                 <h1 id={titleId} className={styles.brand}><img src={logo} alt="" />Civenth</h1>
                 <div className={styles.menuOptions}>
-                    {menuOptions.map(({ name, ready }, index) => (
+                    {menuOptions.map(({ id, name }, index) => (
                         <button
                             key={name}
                             type="button"
-                            className={[styles.menuOption, !ready && styles.optionSoon].filter(Boolean).join(' ')}
-                            aria-current={ready ? 'page' : undefined}
-                            aria-disabled={ready ? undefined : 'true'}
-                            onClick={ready ? () => menu.current.close() : undefined}
+                            className={[styles.menuOption, !id && styles.optionSoon].filter(Boolean).join(' ')}
+                            aria-current={id === section ? 'page' : undefined}
+                            aria-disabled={id ? undefined : 'true'}
+                            onClick={id ? () => choose(id) : undefined}
                         >
                             <span className={styles.optionNumber}>{String(index + 1).padStart(2, '0')}</span>
                             <span className={styles.optionName}>{name}</span>
-                            {ready ? <span className={styles.optionEnd}><ChevronIcon /></span> : <span className={styles.soonTag}>Soon</span>}
+                            {id ? <span className={styles.optionEnd}><ChevronIcon /></span> : <span className={styles.soonTag}>Soon</span>}
                         </button>
                     ))}
                 </div>

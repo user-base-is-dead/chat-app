@@ -9,6 +9,7 @@ import ChatListItem from '../ChatListItem/ChatListItem'
 import ChatSelectionBar from '../ChatSelectionBar/ChatSelectionBar'
 import ChatListSkeleton from '../Skeleton/ChatListSkeleton'
 import BottomTabs, { MoreMenu } from '../BottomTabs/BottomTabs'
+import { readPlace, savePlace } from '../../utils/place'
 import RequestsIcon from '../Icons/RequestsIcon'
 import BackIcon from '../Icons/BackIcon'
 import GroupsPage from '../../pages/Groups/GroupsPage'
@@ -49,9 +50,9 @@ function saveRecent(ids) {
 }
 
 function Sidebar({ user, onUserChange, onAccountGone, loading, syncStatus, onRetry, chats, requests, restricted, searchResults, selectedChatId, getLastMessage, search, searchFocus, onSearchChange, onSelectChat, onOpenMessage, onStartChat, onPinChat, onMuteChat, onRestrictChat, onUnrestrictChat, onDeleteChat, onLogout, rooms, knownPeople, roomPinnedCount, onRoomCreated, onOpenRoom, onOpenKey, onLeaveRoom, onDeleteRoom, onAcceptInvite, onDeclineInvite, railGroup, channelList, onSelectGroup, onOpenChannel, onOpenGroupInfo, onChannelsChanged, onNotice }) {
-    const [activeTab, setActiveTab] = useState('chats')
+    const [activeTab, setActiveTab] = useState(() => (Object.hasOwn(titles, readPlace(user.id).tab) ? readPlace(user.id).tab : 'chats'))
     const [activeFolder, setActiveFolder] = useState('all')
-    const [requestsOpen, setRequestsOpen] = useState(false)
+    const [requestsOpen, setRequestsOpen] = useState(() => Boolean(window.history.state?.requestsOpen))
     const [requestsTab, setRequestsTab] = useState('requests')
     const [alertsOpen, setAlertsOpen] = useState(false)
     const [searchOpen, setSearchOpen] = useState(false)
@@ -80,6 +81,10 @@ function Sidebar({ user, onUserChange, onAccountGone, loading, syncStatus, onRet
         setAlertsOpen(false)
         setSearchOpen(false)
     }, [activeTab])
+
+    useEffect(() => {
+        savePlace(user.id, { tab: activeTab })
+    }, [activeTab, user.id])
 
     const selectionKey = [activeTab, requestsOpen, searchOpen, findKind, createKind].join('|')
     const selectedIds = selection.key === selectionKey ? selection.ids.filter((id) => chats.some((chat) => chat.id === id)) : []

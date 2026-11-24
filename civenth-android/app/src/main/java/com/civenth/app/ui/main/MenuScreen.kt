@@ -67,7 +67,21 @@ object SideMenu {
 private fun stage(progress: Float, start: Float, length: Float = 0.35f) = ((progress - start) / length).coerceIn(0f, 1f)
 
 @Composable
-fun MenuScreen() {
+fun MenuScreen(userId: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("sections", android.content.Context.MODE_PRIVATE) }
+    var walletOpen by remember(userId) { mutableStateOf(prefs.getBoolean(userId, false) && com.civenth.app.alerts.AlertRoute.chatId == null) }
+    var walletEntry by remember(userId) { androidx.compose.runtime.mutableIntStateOf(0) }
+    fun chooseWallet(open: Boolean) {
+        if (open && walletOpen) walletEntry++
+        walletOpen = open
+        prefs.edit().putBoolean(userId, open).apply()
+    }
+    val incomingChat = com.civenth.app.alerts.AlertRoute.chatId
+    LaunchedEffect(incomingChat) { if (incomingChat != null) chooseWallet(false) }
+    if (walletOpen) {
+        androidx.compose.runtime.key(walletEntry) { WalletOverview { chooseWallet(false) } }
+    }
     val progress = remember { Animatable(0f) }
     LaunchedEffect(SideMenu.open) {
         progress.animateTo(if (SideMenu.open) 1f else 0f, tween(if (SideMenu.open) OPEN_MS else CLOSE_MS, easing = Sweep))
@@ -112,7 +126,7 @@ fun MenuScreen() {
             modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 20.dp),
         ) {
             val line = foreground.copy(alpha = 0.16f)
-            listOf("Chat" to true, "Crypto Cold Wallet" to false, "Buy & Sell" to false).forEachIndexed { index, (name, ready) ->
+            listOf("Chat" to true, "Crypto Wallet" to true, "Buy & Sell" to false).forEachIndexed { index, (name, ready) ->
                 val shown = stage(progress.value, 0.42f + index * 0.1f)
                 if (index == 0) Box(Modifier.fillMaxWidth(shown).height(1.dp).background(line))
                 Row(
@@ -124,7 +138,7 @@ fun MenuScreen() {
                             alpha = shown
                             translationY = (1f - shown) * 40.dp.toPx()
                         }
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = ready, onClick = close)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = ready) { chooseWallet(index == 1); close() }
                         .padding(vertical = 20.dp, horizontal = 4.dp),
                 ) {
                     val dim = if (ready) 1f else 0.4f

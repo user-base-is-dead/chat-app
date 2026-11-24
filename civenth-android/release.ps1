@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Version,
     [Parameter(Mandatory = $true)][string]$Notes,
     [string]$LanHost = '192.168.31.73',
+    [int]$MinimumVersionCode = 0,
     [switch]$Required
 )
 
@@ -43,6 +44,7 @@ if (Test-Path $Target) { throw "$Name already exists. Pick a new version name." 
 if ($Version -notmatch '^\d+(\.\d+)+$') { throw "Version must look like 5.0" }
 
 $Code = [int](Invoke-Sql "select coalesce(max(version_code), 0) + 1 from app_releases where platform = 'android'")
+$Code = [Math]::Max($Code, $MinimumVersionCode)
 $Previous = Invoke-Sql "select download_url from app_releases where platform = 'android' order by version_code desc limit 1"
 $PreviousFile = if ($Previous) { Join-Path $Releases (Split-Path $Previous -Leaf) } else { $null }
 Write-Host "Releasing Civenth $Version (versionCode $Code)"

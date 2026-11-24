@@ -81,6 +81,8 @@
     --danger: #E5484D;
     --danger-soft: rgba(229, 72, 77, 0.1);
     --success: #2F9E5B;
+    --inverse-up: #5CC88A;
+    --inverse-down: #FF8F8A;
     --icon-blue: #1F6FEB;
     --icon-grey: #77756F;
     --icon-orange: #C2410C;
@@ -154,6 +156,8 @@
     --danger: #F2555A;
     --danger-soft: rgba(242, 85, 90, 0.14);
     --success: #5CC85C;
+    --inverse-up: #1E7A45;
+    --inverse-down: #C2353A;
     --icon-grey: #6A6862;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.45);
     --shadow-small: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.5);

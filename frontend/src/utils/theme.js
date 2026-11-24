@@ -1,18 +1,39 @@
 import { appColors } from './chroma'
 
 const KEY = 'theme'
+const GUEST_KEY = 'theme.guest'
+const ACCOUNT_KEY = 'theme.account'
 const COLOR_KEY = 'color'
-const DEFAULT_CHOICE = 'light'
+const DEFAULT_CHOICE = 'system'
+const choices = ['system', 'dark', 'light']
 const DEFAULT_COLOR = 'default'
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
 
+let account = null
+
+function read(key) {
+    try {
+        return localStorage.getItem(key)
+    } catch {
+        return null
+    }
+}
+
+function write(key, value) {
+    try {
+        localStorage.setItem(key, value)
+    } catch {
+        return
+    }
+}
+
+function accountKey() {
+    return `${KEY}.user.${account}`
+}
 
 export function getThemeChoice() {
-    try {
-        return localStorage.getItem(KEY) || DEFAULT_CHOICE
-    } catch {
-        return DEFAULT_CHOICE
-    }
+    const saved = account ? [read(accountKey()), read(KEY), read(GUEST_KEY)] : [read(GUEST_KEY)]
+    return saved.find((choice) => choices.includes(choice)) ?? DEFAULT_CHOICE
 }
 
 function applyTheme(choice) {
@@ -28,11 +49,13 @@ function applyTheme(choice) {
 
 export function setThemeChoice(choice) {
     applyTheme(choice)
-    try {
-        localStorage.setItem(KEY, choice)
-    } catch {
-        return
-    }
+    write(account ? accountKey() : GUEST_KEY, choice)
+}
+
+export function showAccountTheme(userId) {
+    account = userId ?? null
+    if (account) write(ACCOUNT_KEY, account)
+    applyTheme(getThemeChoice())
 }
 
 export function getColorChoice() {
@@ -59,7 +82,8 @@ export function setColorChoice(choice) {
     }
 }
 
-export function initTheme() {
+export function initTheme(signedIn = false) {
+    account = signedIn ? read(ACCOUNT_KEY) : null
     applyTheme(getThemeChoice())
     applyColor(getColorChoice())
     darkQuery.addEventListener('change', () => {

@@ -1,0 +1,3 @@
+usdt.svg, bnb.svg and networks/bnb-chain.svg come from cryptocurrency-icons 0.18.1 (CC0-1.0).
+The other coin and network images come from @web3icons/core 4.0.61 (MIT).
+The marks belong to their owners.
