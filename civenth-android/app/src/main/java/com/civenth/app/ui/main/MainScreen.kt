@@ -2,9 +2,7 @@ package com.civenth.app.ui.main
 
 import com.civenth.app.ui.theme.DockPill
 import com.civenth.app.ui.theme.SoftShadow
-import com.civenth.app.ui.theme.CanvasTop
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.shadow
 import com.civenth.app.ui.theme.BubbleBorder
@@ -261,11 +259,10 @@ fun MainScreen(
 
     val backdrop = rememberGraphicsLayer()
     var backdropOrigin by remember { mutableStateOf(Offset.Zero) }
-    val canvasBrush = Brush.verticalGradient(0f to CanvasTop, 0.4f to Canvas, 1f to Canvas)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(canvasBrush)
+            .background(Canvas)
             .graphicsLayer {
                 translationX = -size.width * 0.18f * covered
                 alpha = 1f - 0.3f * covered
@@ -292,7 +289,7 @@ fun MainScreen(
                 .onGloballyPositioned { backdropOrigin = it.positionInRoot() }
                 .drawWithContent {
                     backdrop.record {
-                        drawRect(canvasBrush)
+                        drawRect(Canvas)
                         this@drawWithContent.drawContent()
                     }
                     drawLayer(backdrop)
@@ -529,7 +526,7 @@ private fun FindButton(onChoose: (FindKind) -> Unit, onCreate: (String) -> Unit,
             modifier = Modifier
                 .size(58.dp)
                 .pressScale(source, pressed = 0.94f)
-                .shadow(16.dp, CircleShape, ambientColor = Fab.copy(alpha = 0.45f), spotColor = Fab.copy(alpha = 0.7f))
+                .shadow(4.dp, CircleShape, ambientColor = SoftShadow, spotColor = SoftShadow)
                 .clip(CircleShape)
                 .background(Fab)
                 .clickable(interactionSource = source, indication = null) { menuOpen = true },
@@ -621,7 +618,7 @@ private fun Dock(active: Tab, onChange: (Tab) -> Unit, backdrop: GraphicsLayer, 
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-            .shadow(14.dp, RoundedCornerShape(26.dp), ambientColor = SoftShadow, spotColor = SoftShadow)
+            .shadow(3.dp, RoundedCornerShape(26.dp), ambientColor = SoftShadow, spotColor = SoftShadow)
             .clip(RoundedCornerShape(26.dp))
             .onGloballyPositioned { dockOrigin = it.positionInRoot() }
             .drawBehind {

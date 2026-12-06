@@ -174,7 +174,6 @@ val OnFab: Color get() = Color.White
 val Stage: Color get() = tone(Color(0xFFEFEBE3), Color(0xFF222222))
 val DoodleInk: Color get() = tone(Color(0xFFE3DDD1), Color(0xFF2F2E2B))
 val Cover: Color get() = Color(0xFF454545)
-val CanvasTop: Color get() = tone(Color(0xFFEFEBE1), Color(0xFF2B2A27))
 val Online: Color get() = tone(Color(0xFF22C55E), Color(0xFF3DD68C))
 val SoftShadow: Color get() = tone(Color(0x263D3929), Color(0x66000000))
 

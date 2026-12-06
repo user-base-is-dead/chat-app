@@ -5,14 +5,13 @@
     position: fixed;
     z-index: 4;
     background: color-mix(in srgb, var(--canvas) 62%, transparent);
-    -webkit-backdrop-filter: blur(18px) saturate(1.4);
-    backdrop-filter: blur(18px) saturate(1.4);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
     pointer-events: none;
 }
 .androidWallet body::after {
     inset: 0 0 auto;
     height: var(--app-top, 0px);
-    box-shadow: 0 1px 0 color-mix(in srgb, var(--border) 70%, transparent);
 }
 
 .androidWallet body::before {

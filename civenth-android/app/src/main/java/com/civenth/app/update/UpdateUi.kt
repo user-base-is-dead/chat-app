@@ -69,7 +69,7 @@ internal fun UpdateButton(label: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val http = (context.applicationContext as CiventhApp).http
-    val busy = AppUpdate.download == DownloadState.Downloading
+    val busy = AppUpdate.download == DownloadState.Downloading || AppUpdate.download == DownloadState.Installing
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val buttonWidth = remember(label, textMeasurer, density) {
@@ -113,6 +113,7 @@ internal fun UpdateButton(label: String, modifier: Modifier = Modifier) {
         Text(
             text = when (AppUpdate.download) {
                 DownloadState.Downloading -> "${(AppUpdate.progress * 100).toInt()}%"
+                DownloadState.Installing -> "Installing…"
                 DownloadState.Ready -> "Install"
                 DownloadState.Failed -> "Try again"
                 DownloadState.Idle -> label
@@ -175,8 +176,8 @@ fun UpdateRequiredScreen() {
                     modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
                 )
             }
-            if (AppUpdate.download == DownloadState.Failed) {
-                Text("Download failed. Check your connection.", color = Danger, fontSize = 13.5.sp)
+            if (AppUpdate.problem.isNotEmpty()) {
+                Text(AppUpdate.problem, color = Danger, fontSize = 13.5.sp, textAlign = TextAlign.Center)
             }
             UpdateButton(if (release == null) "Get the latest version" else "Update to ${release.name}", Modifier.fillMaxWidth())
         }

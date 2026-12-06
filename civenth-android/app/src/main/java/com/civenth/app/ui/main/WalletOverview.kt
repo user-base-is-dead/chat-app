@@ -55,7 +55,8 @@ internal fun WalletOverview(active: Boolean, topInset: Float, visible: Boolean, 
     val density = LocalDensity.current
     val bottomInset = WindowInsets.navigationBars.getBottom(density) / context.resources.displayMetrics.density
     val currentBottom by rememberUpdatedState(bottomInset)
-    val currentTop by rememberUpdatedState(topInset)
+    val topPage = topInset * density.density / context.resources.displayMetrics.density
+    val currentTop by rememberUpdatedState(topPage)
 
     val pendingPdf = remember { AtomicReference<String?>(null) }
     val savePdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
@@ -182,7 +183,7 @@ internal fun WalletOverview(active: Boolean, topInset: Float, visible: Boolean, 
             },
             onRelease = { it.removeJavascriptInterface("WalletHost"); it.destroy() },
             update = { view ->
-                val state = listOf(active, visible, dark, themeChoice, bottomInset, topInset)
+                val state = listOf(active, visible, dark, themeChoice, bottomInset, topPage)
                 view.setBackgroundColor(canvas)
                 if (view.tag != state) {
                     val previous = view.tag as? List<*>
@@ -194,7 +195,7 @@ internal fun WalletOverview(active: Boolean, topInset: Float, visible: Boolean, 
                     }
                     val visibilityEvent = if (visibilityChanged) "window.dispatchEvent(new Event('wallet-visibility'))" else ""
                     val theme = if (dark) "dark" else "light"
-                    view.evaluateJavascript("window.walletTheme?.('$themeChoice','$theme');document.documentElement.style.setProperty('--app-bottom','${bottomInset}px');document.documentElement.style.setProperty('--app-top','${topInset}px');${visibilityEvent}", null)
+                    view.evaluateJavascript("window.walletTheme?.('$themeChoice','$theme');document.documentElement.style.setProperty('--app-bottom','${bottomInset}px');document.documentElement.style.setProperty('--app-top','${topPage}px');${visibilityEvent}", null)
                 }
             },
         )

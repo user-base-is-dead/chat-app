@@ -1,19 +1,23 @@
 package com.civenth.app.update
 
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
+import android.os.storage.StorageManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.content.FileProvider
 import com.civenth.app.BuildConfig
 import java.io.File
 import java.io.IOException
@@ -41,7 +45,7 @@ data class Release(
     val playUrl: String,
 )
 
-enum class DownloadState { Idle, Downloading, Ready, Failed }
+enum class DownloadState { Idle, Downloading, Installing, Ready, Failed }
 
 enum class AlertKind { Update, Notice }
 
@@ -69,6 +73,13 @@ object AppUpdate {
         private set
     var progress by mutableFloatStateOf(0f)
         private set
+    var problem by mutableStateOf("")
+        private set
+
+    private fun report(context: Context, text: String) {
+        problem = text
+        if (text.isNotEmpty()) Toast.makeText(context.applicationContext, text, Toast.LENGTH_LONG).show()
+    }
     private var readyCode = 0
     var alerts by mutableStateOf(emptyList<AppAlert>())
         private set
@@ -86,6 +97,12 @@ object AppUpdate {
     fun attach(app: Context) {
         context = app.applicationContext
         seenAt = prefs()?.getLong(SEEN_AT, 0L) ?: 0L
+        scope.launch(Dispatchers.IO) {
+            app.cacheDir.listFiles()?.forEach { file ->
+                val code = file.name.removePrefix("$UPDATE_PREFIX-").removeSuffix(".apk").toIntOrNull()
+                if (file.name.startsWith(UPDATE_PREFIX) && (code == null || code <= BuildConfig.VERSION_CODE)) file.delete()
+            }
+        }
     }
 
     private fun prefs() = context?.getSharedPreferences(ALERT_PREFS, Context.MODE_PRIVATE)
@@ -290,9 +307,10 @@ object AppUpdate {
             }
             file.delete()
         }
-        if (download == DownloadState.Downloading) return
+        if (download == DownloadState.Downloading || download == DownloadState.Installing) return
         download = DownloadState.Downloading
         progress = 0f
+        problem = ""
         val ok = withContext(Dispatchers.IO) {
             clearOldFiles(context, release.code)
             if (verified(context, file, release.code)) return@withContext true
@@ -307,10 +325,73 @@ object AppUpdate {
         }
         readyCode = if (ok) release.code else 0
         download = if (ok) DownloadState.Ready else DownloadState.Failed
+        if (!ok) report(context, "Download failed. Check your connection.")
         if (ok) install(context)
     }
 
-    fun install(context: Context) {
+    private fun freeBytes(context: Context): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val storage = context.getSystemService(StorageManager::class.java)
+            storage.getAllocatableBytes(storage.getUuidForPath(context.cacheDir))
+        } else {
+            context.cacheDir.usableSpace
+        }
+
+    private fun stage(context: Context, file: File): String? {
+        val needed = file.length() * 2
+        val free = try { freeBytes(context) } catch (_: IOException) { 0L }
+        if (free < needed) {
+            val missing = (needed - free + 1024 * 1024 - 1) / (1024 * 1024)
+            return "Not enough storage. Free about ${maxOf(missing, 1)} MB on your phone and try again."
+        }
+        val installer = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        params.setAppPackageName(context.packageName)
+        params.setSize(file.length())
+        val id = try { installer.createSession(params) } catch (_: IOException) { return "Could not start the install. Try again." }
+        try {
+            installer.openSession(id).use { session ->
+                file.inputStream().use { input ->
+                    session.openWrite("civenth.apk", 0, file.length()).use { output ->
+                        input.copyTo(output, 64 * 1024)
+                        session.fsync(output)
+                    }
+                }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+                val result = PendingIntent.getBroadcast(context, id, Intent(context, UpdateResult::class.java), flags)
+                session.commit(result.intentSender)
+            }
+        } catch (e: Exception) {
+            installer.abandonSession(id)
+            return if (e is IOException && freeBytes(context) < needed) "Not enough storage. Free some space on your phone and try again."
+            else "Could not install the update. Try again."
+        }
+        return null
+    }
+
+    internal fun finished(context: Context, intent: Intent) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            @Suppress("DEPRECATION")
+            val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+            context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        scope.launch {
+            if (status == PackageInstaller.STATUS_SUCCESS) return@launch
+            download = DownloadState.Ready
+            report(context, when (status) {
+                PackageInstaller.STATUS_FAILURE_ABORTED -> ""
+                PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough storage. Free some space on your phone and try again."
+                PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
+                    "This update cannot replace the Civenth app on this phone."
+                PackageInstaller.STATUS_FAILURE_BLOCKED -> "This phone blocked the install. Allow Civenth to install apps and try again."
+                else -> "Could not install the update. Try again."
+            })
+        }
+    }
+
+    suspend fun install(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -322,10 +403,16 @@ object AppUpdate {
             download = DownloadState.Idle
             return
         }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", file)
-        val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        download = DownloadState.Installing
+        problem = ""
+        val failure = withContext(Dispatchers.IO) { stage(context, file) }
+        download = DownloadState.Ready
+        if (failure != null) report(context, failure)
+    }
+}
+
+class UpdateResult : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        AppUpdate.finished(context, intent)
     }
 }
