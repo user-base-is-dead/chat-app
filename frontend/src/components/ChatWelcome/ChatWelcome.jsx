@@ -13,11 +13,10 @@ function ChatWelcome({ name }) {
             <div className={styles.info}>
                 <span className={styles.label}>
                     <LockIcon />
-                    Private by design
+                    Message privacy
                 </span>
                 <div className={styles.facts}>
-                    <p>Only you and the person you're talking to can read your messages. End-to-end encrypted, always.</p>
-                    <p>Nothing you send is shared with any government or third party.</p>
+                    <p>Civenth stores messages on its servers. Chats currently have no end-to-end encryption.</p>
                 </div>
             </div>
         </div>

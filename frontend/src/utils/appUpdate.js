@@ -25,7 +25,7 @@ function update(changes) {
 }
 
 function storedNotices(current) {
-    let list = []
+    let list
     try {
         list = JSON.parse(localStorage.getItem(NOTICES_KEY) || '[]')
     } catch {

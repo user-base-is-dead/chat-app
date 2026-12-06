@@ -29,6 +29,8 @@ int64_t gapFor(const std::string &host)
         return 1300;
     if (host.find("solana") != std::string::npos)
         return 450;
+    if (host == "https://deep-index.moralis.io")
+        return 1000;
     if (host.find("trongrid") != std::string::npos)
         return 340;
     return 60;
@@ -46,7 +48,7 @@ int64_t reserveSlot(const std::string &host)
     return start - now;
 }
 
-drogon::Task<HttpReply> send(std::string base, std::string path, drogon::HttpMethod method, std::string body, std::string type)
+drogon::Task<HttpReply> send(std::string base, std::string path, drogon::HttpMethod method, std::string body, std::string type, std::string apiKey = "")
 {
     const auto slash = base.find('/', 8);
     const auto host = base.substr(0, slash);
@@ -61,6 +63,8 @@ drogon::Task<HttpReply> send(std::string base, std::string path, drogon::HttpMet
     request->setPath(prefix + path);
     request->addHeader("accept", "application/json");
     request->addHeader("user-agent", "wallet-backend");
+    if (!apiKey.empty())
+        request->addHeader("X-API-Key", apiKey);
     if (method == drogon::Post)
     {
         request->setContentTypeString(type);
@@ -69,7 +73,7 @@ drogon::Task<HttpReply> send(std::string base, std::string path, drogon::HttpMet
     HttpReply reply;
     try
     {
-        const auto response = co_await drogon::HttpClient::newHttpClient(host)->sendRequestCoro(request, kTimeout);
+        const auto response = co_await hostClient(host)->sendRequestCoro(request, kTimeout);
         reply.status = static_cast<int>(response->getStatusCode());
         reply.text = std::string(response->body());
     }
@@ -156,9 +160,9 @@ drogon::Task<HttpReply> ChainHttp::post(std::string base, std::string path, std:
     co_return co_await send(base, path, drogon::Post, body, type);
 }
 
-drogon::Task<Json::Value> ChainHttp::getJson(std::string base, std::string path)
+drogon::Task<Json::Value> ChainHttp::getJson(std::string base, std::string path, std::string apiKey)
 {
-    const auto reply = co_await send(base, path, drogon::Get, "", "");
+    const auto reply = co_await send(base, path, drogon::Get, "", "", apiKey);
     if (reply.status != 200 || reply.json.isNull())
         throw ChainUnavailable();
     co_return reply.json;
@@ -168,7 +172,10 @@ drogon::Task<Json::Value> ChainHttp::postJson(std::string base, std::string path
 {
     const auto reply = co_await send(base, path, drogon::Post, compactJson(body), "application/json");
     if (reply.status != 200 || reply.json.isNull())
+    {
+        LOG_WARN << "Chain host answered " << reply.status << " " << base.substr(0, base.find('/', 8)) << ": " << reply.text.substr(0, 200);
         throw ChainUnavailable();
+    }
     co_return reply.json;
 }
 }

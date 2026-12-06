@@ -32,12 +32,23 @@ function phraseLabel(address) {
 }
 
 export async function createKeyring(password) {
+    const masterKey = randomBytes(32)
+    try {
+        return { masterKey, keyring: await wrapMasterKey(masterKey, password) }
+    } catch (error) {
+        masterKey.fill(0)
+        throw error
+    }
+}
+
+export async function wrapMasterKey(masterKey, password) {
     const salt = bytesToHex(randomBytes(16))
     const key = await passwordKey(password, salt)
-    const masterKey = randomBytes(32)
-    const lockedKey = seal(key, masterKey, KEYRING_LABEL)
-    key.fill(0)
-    return { masterKey, keyring: { kdf: { ...KDF, salt }, lockedKey } }
+    try {
+        return { kdf: { ...KDF, salt }, lockedKey: seal(key, masterKey, KEYRING_LABEL) }
+    } finally {
+        key.fill(0)
+    }
 }
 
 export async function unlockMasterKey(keyring, password) {

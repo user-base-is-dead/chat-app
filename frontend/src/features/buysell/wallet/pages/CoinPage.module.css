@@ -1,6 +1,6 @@
 .page {
     width: 100%;
-    max-width: 560px;
+    max-width: 720px;
     height: max-content;
     display: flex;
     flex-direction: column;
@@ -16,8 +16,8 @@
 }
 
 .big {
-    font-size: clamp(32px, 8.6vw, 42px);
-    font-weight: 700;
+    font-size: clamp(30px, 8vw, 36px);
+    font-weight: 650;
     letter-spacing: -0.03em;
     line-height: 1.05;
 }
@@ -63,14 +63,14 @@
 .ranges {
     display: flex;
     gap: 4px;
-    padding: 4px;
+    padding: 3px;
     border-radius: 999px;
-    background: var(--surface-strong);
+    background: var(--surface);
 }
 
 .range {
     flex: 1;
-    height: 36px;
+    height: 32px;
     padding: 0;
     border: none;
     border-radius: 999px;
@@ -96,13 +96,13 @@
 .primary,
 .plain {
     flex: 1;
-    height: 50px;
+    height: 46px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     border: none;
-    border-radius: var(--radius-control);
+    border-radius: 999px;
     font: inherit;
     font-size: 15px;
     font-weight: 600;
@@ -115,8 +115,13 @@
 }
 
 .plain {
-    background: var(--surface-strong);
+    border: 1px solid var(--border);
+    background: var(--panel);
     color: var(--text);
+}
+
+.plain:hover {
+    background: var(--surface);
 }
 
 
@@ -151,6 +156,8 @@
 }
 
 .sumEnd {
+    min-width: 0;
+    overflow-wrap: anywhere;
     flex-shrink: 0;
     max-width: 60%;
     display: flex;
@@ -164,8 +171,8 @@
 }
 
 .sumBig {
-    font-size: 18px;
-    font-weight: 700;
+    font-size: 16px;
+    font-weight: 650;
     letter-spacing: -0.02em;
 }
 

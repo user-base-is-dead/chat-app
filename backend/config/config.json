@@ -1,7 +1,7 @@
 {
     "listeners": [
         {
-            "address": "0.0.0.0",
+            "address": "127.0.0.1",
             "port": 8080,
             "https": false
         }
@@ -12,7 +12,7 @@
             "rdbms": "postgresql",
             "host": "127.0.0.1",
             "port": 5433,
-            "dbname": "civenth_chat",
+            "dbname": "civenth",
             "user": "civenth",
             "passwd": "",
             "is_fast": false,
@@ -21,14 +21,17 @@
         }
     ],
     "custom_config": {
-        "jwt_secret": "dev-only-secret-do-not-use-in-production-7f3a9c",
         "node_id": 1,
-        "fcm_key_file": "config/fcm-key.json"
+        "fcm_key_file": "config/fcm-key.json",
+        "wallet_network": "mainnet",
+        "wallet_gasless": true,
+        "wallet_local_only": true
     },
     "app": {
         "number_of_threads": 0,
-        "upload_path": "build/uploads",
+        "upload_path": "build/uploads-main",
         "client_max_body_size": "6M",
+        "enable_server_header": false,
         "log": {
             "log_level": "INFO"
         }

@@ -23,9 +23,18 @@ HistoryFilter filterOf(const drogon::HttpRequestPtr &request)
     HistoryFilter filter;
     filter.from = core::http::parseOptionalId(request->getParameter("from"), "from");
     filter.to = core::http::parseOptionalId(request->getParameter("to"), "to");
+    filter.beforeAt = core::http::parseOptionalId(request->getParameter("beforeAt"), "beforeAt");
+    filter.beforeId = core::http::parseOptionalId(request->getParameter("beforeId"), "beforeId");
+    if ((filter.beforeAt == 0) != (filter.beforeId == 0))
+        throw ApiError(drogon::k400BadRequest, "invalid_value", "History cursor is incomplete");
     filter.direction = request->getParameter("direction");
     filter.asset = request->getParameter("asset");
     filter.chainId = static_cast<int>(core::http::parseOptionalId(request->getParameter("chain"), "chain"));
+    const auto kind = request->getParameter("kind");
+    if (!kind.empty() && kind != "swaps")
+        throw ApiError(drogon::k400BadRequest, "invalid_value", "History type is not valid");
+    filter.swapsOnly = kind == "swaps";
+    filter.reportFees = request->getParameter("fees") == "1";
     if (!filter.direction.empty() && filter.direction != "in" && filter.direction != "out")
         throw ApiError(drogon::k400BadRequest, "invalid_value", "Direction is not valid");
     if (filter.asset.size() > 120)

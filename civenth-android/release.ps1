@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Version,
     [Parameter(Mandatory = $true)][string]$Notes,
     [string]$LanHost = '192.168.31.73',
+    [ValidateRange(1, 65535)][int]$ApiPort = 8080,
     [int]$MinimumVersionCode = 0,
     [switch]$Required
 )
@@ -11,7 +12,7 @@ $Root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $Root 'database/env.ps1')
 
 $Package = 'com.civenth.app'
-$ApiUrl = "http://${LanHost}:8080"
+$ApiUrl = "http://${LanHost}:$ApiPort"
 $WebUrl = "http://${LanHost}:5173"
 $Releases = Join-Path $Root 'backend/releases'
 $Name = "civenth-$Version.apk"

@@ -100,7 +100,7 @@ function signUtxo(core, order, key) {
 }
 
 function signTron(core, order, key) {
-    const { block, contract, from, recipient, amount, feeLimit } = order
+    const { block, contract, from, recipient, amount, feeLimit, memo } = order
     const now = Date.now()
     const part = contract
         ? { transferTrc20Contract: { ownerAddress: from, contractAddress: contract, toAddress: recipient, amount: bytesOf(amount) } }
@@ -111,6 +111,7 @@ function signTron(core, order, key) {
             timestamp: now,
             expiration: now + 5 * 60 * 1000,
             feeLimit: contract ? safe(feeLimit) : 0,
+            memo: memo ?? '',
             blockHeader: {
                 timestamp: safe(block.timestamp),
                 txTrieRoot: hex.decode(block.txTrieRoot),

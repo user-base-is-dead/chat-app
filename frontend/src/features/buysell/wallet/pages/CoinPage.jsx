@@ -1,12 +1,13 @@
 import { useState } from 'react'
+import Spinner from '../../../../components/Spinner/Spinner'
 import styles from './CoinPage.module.css'
 import CoinLogo from '../components/CoinLogo'
 import MarketGraph from '../components/MarketGraph'
 import ScreenHeader from '../components/ScreenHeader'
 import { HistoryIcon, ReceiveIcon, SendOutIcon } from '../components/WalletIcons'
-import { dollarsOrDash, percentText, priceText, shortAmount, shortNumber } from '../crypto/amounts'
+import { balanceDollars, fullAmount, percentText, priceText } from '../crypto/amounts'
 import { coinName, labelOf } from '../crypto/coins'
-import { holdingsOf, isLoaded } from '../crypto/holdings'
+import { exactHoldings, holdingsOf, isLoaded } from '../crypto/holdings'
 import { useRange } from '../usePrices'
 
 const ranges = [
@@ -78,8 +79,8 @@ function CoinPage({ symbol, networks, balances, prices, marks, onMark, onOpen, o
                 <div className={styles.sum}>
                     <span className={styles.sumName}>{coinName(symbol)}</span>
                     <span className={styles.sumEnd}>
-                        <span className={styles.sumBig}>{isLoaded(balances) ? shortNumber(total) : '–'} {labelOf(symbol)}</span>
-                        <span className={styles.hint}>{isLoaded(balances) && price ? dollarsOrDash(total * price) : '–'}</span>
+                        <span className={styles.sumBig}>{isLoaded(balances) ? exactHoldings(holdings) : <Spinner size={14} />} {labelOf(symbol)}</span>
+                        <span className={styles.hint}>{!isLoaded(balances) ? <Spinner size={11} /> : price ? balanceDollars(total * price) : '–'}</span>
                     </span>
                 </div>
                 {holdings.filter((item) => !many || item.amount > 0n || !item.network.extra).map(({ network, decimals, amount, number, known }) => (
@@ -87,8 +88,8 @@ function CoinPage({ symbol, networks, balances, prices, marks, onMark, onOpen, o
                         <CoinLogo symbol={symbol} network={network} size={36} />
                         <span className={styles.networkName}>{network.name}</span>
                         <span className={styles.sumEnd}>
-                            <span>{known ? shortAmount(amount, decimals) : '–'}</span>
-                            <span className={styles.hint}>{known && price ? dollarsOrDash(number * price) : '–'}</span>
+                            <span>{known ? fullAmount(amount, decimals) : balances?.[network.chainId]?.failed ? '–' : <Spinner size={13} />}</span>
+                            <span className={styles.hint}>{known && price ? balanceDollars(number * price) : !known && !balances?.[network.chainId]?.failed ? <Spinner size={11} /> : '–'}</span>
                         </span>
                     </div>
                 ))}

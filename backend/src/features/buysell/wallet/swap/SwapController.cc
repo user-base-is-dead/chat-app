@@ -21,6 +21,7 @@ drogon::Task<drogon::HttpResponsePtr> SwapController::networks(drogon::HttpReque
     Json::Value reply;
     reply["networks"] = swapNetworks();
     reply["between"] = bridgeNetworks();
+    reply["routes"] = routeCoins();
     co_return jsonResponse(reply);
 }
 
@@ -35,6 +36,10 @@ drogon::Task<drogon::HttpResponsePtr> SwapController::run(drogon::HttpRequestPtr
             co_return jsonResponse(co_await swaps_.quote(wallet, body));
         if (step == "between")
             co_return jsonResponse(co_await bridges_.quote(wallet, body));
+        if (step == "lifi")
+            co_return jsonResponse(co_await routes_.lifi(wallet, body));
+        if (step == "thor")
+            co_return jsonResponse(co_await routes_.thor(wallet, body));
         if (step == "build")
             co_return jsonResponse(co_await swaps_.build(wallet, body));
         if (step == "prepare")

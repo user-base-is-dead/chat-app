@@ -52,8 +52,7 @@ drogon::Task<> UserService::changePassword(int64_t userId,
                                            std::string currentPassword,
                                            std::string newPassword)
 {
-    if (newPassword.size() < 6 || newPassword.size() > 128)
-        throw ApiError(drogon::k400BadRequest, "invalid_password", "New password must be 6-128 characters");
+    core::security::validatePassword(newPassword);
     co_await requirePassword(userId, currentPassword);
     if (currentPassword == newPassword)
         throw ApiError(drogon::k400BadRequest, "same_password", "New password must be different");

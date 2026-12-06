@@ -42,6 +42,7 @@ std::vector<Coin> coinsOf(int chainId);
 const Coin *findCoin(int chainId, const std::string &symbol);
 const Coin *coinByContract(int chainId, const std::string &contract);
 Json::Value toJson(const Network &network);
+bool isGasless(const Network &network);
 bool isAddress(const std::string &value);
 std::string lowerText(std::string text);
 }

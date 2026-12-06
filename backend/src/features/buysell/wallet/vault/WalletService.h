@@ -21,6 +21,7 @@ class WalletService
     drogon::Task<Wallet> require(int64_t walletId, int64_t userId);
     drogon::Task<Wallet> addAddresses(int64_t walletId, int64_t userId, Json::Value body);
     drogon::Task<std::string> lockedPhrase(int64_t walletId, int64_t userId);
+    drogon::Task<Json::Value> protection(int64_t walletId, int64_t userId);
     drogon::Task<Wallet> update(int64_t walletId, int64_t userId, Json::Value body);
     drogon::Task<Wallet> setDeleted(int64_t walletId, int64_t userId, bool deleted);
 

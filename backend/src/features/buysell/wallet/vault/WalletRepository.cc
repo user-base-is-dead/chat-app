@@ -82,10 +82,11 @@ drogon::Task<std::optional<Wallet>> WalletRepository::add(int64_t id,
                                                           std::string name,
                                                           std::string note,
                                                           std::string address,
-                                                          std::string lockedPhrase)
+                                                          std::string lockedPhrase,
+                                                          std::string keyring)
 {
     const auto rows = co_await core::database::client()->execSqlCoro(
-        "INSERT INTO wallets (id, user_id, name, note, address, locked_phrase) VALUES ($1, $2, $3, $4, $5, $6) "
+        "INSERT INTO wallets (id, user_id, name, note, address, locked_phrase, keyring) VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, '')::jsonb) "
         "ON CONFLICT DO NOTHING RETURNING " +
             kColumns,
         id,
@@ -93,8 +94,28 @@ drogon::Task<std::optional<Wallet>> WalletRepository::add(int64_t id,
         name,
         note,
         address,
-        lockedPhrase);
+        lockedPhrase,
+        keyring);
     co_return co_await firstWallet(rows);
+}
+
+drogon::Task<std::optional<WalletProtection>> WalletRepository::protection(int64_t walletId, int64_t userId)
+{
+    const auto rows = co_await core::database::client()->execSqlCoro(
+        "SELECT locked_phrase, (keyring->'kdf')::text AS kdf, keyring->>'lockedKey' AS locked_key FROM wallets WHERE id = $1 AND user_id = $2",
+        walletId, userId);
+    if (rows.empty()) co_return std::nullopt;
+    WalletProtection result{rows[0]["locked_phrase"].as<std::string>(), std::nullopt};
+    if (!rows[0]["kdf"].isNull()) result.keyring = Keyring{rows[0]["kdf"].as<std::string>(), rows[0]["locked_key"].as<std::string>()};
+    co_return result;
+}
+
+drogon::Task<bool> WalletRepository::changeKeyring(int64_t walletId, int64_t userId, std::string keyring, std::string expected, std::string lockedPhrase, std::string expectedPhrase)
+{
+    const auto rows = co_await core::database::client()->execSqlCoro(
+        "UPDATE wallets SET keyring = $3::jsonb, locked_phrase = $5 WHERE id = $1 AND user_id = $2 AND keyring IS NOT DISTINCT FROM NULLIF($4, '')::jsonb AND locked_phrase = $6",
+        walletId, userId, keyring, expected, lockedPhrase, expectedPhrase);
+    co_return rows.affectedRows() == 1;
 }
 
 drogon::Task<> WalletRepository::addAddress(int64_t walletId, int chainId, std::string address)

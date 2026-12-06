@@ -42,6 +42,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -67,6 +70,12 @@ internal fun UpdateButton(label: String, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val http = (context.applicationContext as CiventhApp).http
     val busy = AppUpdate.download == DownloadState.Downloading
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val buttonWidth = remember(label, textMeasurer, density) {
+        val pixels = listOf(label, "100%", "Install", "Try again").maxOf { textMeasurer.measure(it, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)).size.width }
+        with(density) { pixels.toDp() } + 36.dp
+    }
     val filled by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (busy) AppUpdate.progress else 0f,
         animationSpec = androidx.compose.animation.core.tween(300),
@@ -81,6 +90,8 @@ internal fun UpdateButton(label: String, modifier: Modifier = Modifier) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
+            .widthIn(min = buttonWidth)
+            .height(44.dp)
             .clip(CircleShape)
             .background(if (busy) Chroma.copy(alpha = 0.45f) else Chroma)
             .drawBehind {
@@ -109,6 +120,8 @@ internal fun UpdateButton(label: String, modifier: Modifier = Modifier) {
             color = Color.White,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

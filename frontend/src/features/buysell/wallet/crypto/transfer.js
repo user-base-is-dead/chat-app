@@ -6,6 +6,16 @@ import { networkOf } from './networks'
 
 const MAX_GAS = 3000000n
 
+export function nativeShort(message, network, fee, required = fee) {
+    const error = new Error(message)
+    error.code = 'need_native'
+    error.network = network
+    error.fee = fee
+    error.required = required
+    error.readyAt = Date.now()
+    return error
+}
+
 export function recipientError(recipient, wallet, chainId) {
     if (!isAddress(recipient)) return 'Enter a valid address. It starts with 0x'
     const address = getAddress(recipient)
@@ -29,8 +39,8 @@ export async function prepareTransfer({ wallet, network, symbol, coins, recipien
 
     const fee = gas * gasPrice + extraFee
     const value = all && isNative ? coins[native] - fee : amount
-    if (value <= 0n) throw new Error(`Not enough ${native} for the network fee`)
-    if (coins[native] < (isNative ? value + fee : fee)) throw new Error(`Not enough ${native} for the network fee`)
+    if (value <= 0n) throw nativeShort(`Not enough ${native} for the network fee`, network, fee)
+    if (coins[native] < (isNative ? value + fee : fee)) throw nativeShort(`Not enough ${native} for the network fee`, network, fee, isNative ? value + fee : fee)
     if (!isNative && (coins[symbol] ?? 0n) < value) throw new Error(`Not enough ${labelOf(symbol)}`)
 
     const call = isNative

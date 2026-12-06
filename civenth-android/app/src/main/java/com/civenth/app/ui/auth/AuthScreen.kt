@@ -5,10 +5,16 @@ import com.civenth.app.ui.theme.BubbleBorder
 import androidx.compose.foundation.border
 import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -82,7 +89,7 @@ import com.civenth.app.ui.theme.Ink
 import com.civenth.app.ui.theme.InkMuted
 import com.civenth.app.ui.theme.Panel
 import com.civenth.app.ui.theme.Surface
-import com.civenth.app.ui.theme.riseIn
+import com.civenth.app.ui.theme.pressScale
 
 private const val MAX_NAME = 64
 
@@ -109,6 +116,7 @@ fun AuthScreen(onLogin: (User) -> Unit, model: AuthViewModel = viewModel()) {
 private fun AuthForm(onLogin: (User) -> Unit, model: AuthViewModel) {
     val registering = model.mode == AuthMode.Register
     val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
     val submit = {
         keyboard?.hide()
         model.submit(onLogin)
@@ -131,9 +139,9 @@ private fun AuthForm(onLogin: (User) -> Unit, model: AuthViewModel) {
         Brand()
         Column(
             modifier = Modifier
-                .riseIn(1)
                 .fillMaxWidth()
                 .offset(y = (-28).dp)
+                .animateContentSize(animationSpec = tween(240))
                 .padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(Panel)
@@ -148,8 +156,8 @@ private fun AuthForm(onLogin: (User) -> Unit, model: AuthViewModel) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
-            ModeTabs(model.mode, model::switchMode)
-            AnimatedVisibility(visible = registering) {
+            ModeTabs(model.mode) { next -> focus.clearFocus(); keyboard?.hide(); model.switchMode(next) }
+            AnimatedVisibility(visible = registering, enter = expandVertically(tween(240)), exit = shrinkVertically(tween(240))) {
                 Field(
                     label = "Name",
                     value = model.displayName,
@@ -172,7 +180,7 @@ private fun AuthForm(onLogin: (User) -> Unit, model: AuthViewModel) {
                 last = !registering,
                 onDone = submit,
             )
-            AnimatedVisibility(visible = registering) {
+            AnimatedVisibility(visible = registering, enter = expandVertically(tween(240)), exit = shrinkVertically(tween(240))) {
                 Field(
                     label = "Confirm Password",
                     value = model.confirmPassword,
@@ -258,6 +266,7 @@ private fun ModeTabs(mode: AuthMode, onChange: (AuthMode) -> Unit) {
         val tabWidth = maxWidth / 2
         val indicatorX by animateDpAsState(
             targetValue = if (mode == AuthMode.Login) 0.dp else tabWidth,
+            animationSpec = tween(240),
             label = "tab",
         )
         Box(
@@ -271,13 +280,15 @@ private fun ModeTabs(mode: AuthMode, onChange: (AuthMode) -> Unit) {
         )
         Row(modifier = Modifier.fillMaxSize()) {
             AuthMode.entries.forEach { item ->
+                val source = remember { MutableInteractionSource() }
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .pressClickable { onChange(item) },
+                        .pressScale(source, 0.98f)
+                        .clickable(interactionSource = source, indication = null) { onChange(item) },
                 ) {
                     Text(
                         text = item.name,

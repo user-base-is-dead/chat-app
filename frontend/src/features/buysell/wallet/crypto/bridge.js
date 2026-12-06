@@ -38,14 +38,18 @@ function scaled(amount, from, to) {
     return from > to ? amount / 10n ** BigInt(from - to) : amount * 10n ** BigInt(to - from)
 }
 
+export function tronWord(address) {
+    const bytes = base58check.decode(address)
+    if (bytes.length !== 21 || bytes[0] !== 0x41) throw new Error('This Tron address is not valid')
+    return pad(bytesToHex(bytes.slice(1)))
+}
+
 function wordOf(chainId, address) {
     if (chainId !== TRON) {
         if (!isAddress(address)) throw new Error('This address is not valid')
         return pad(address.toLowerCase())
     }
-    const bytes = base58check.decode(address)
-    if (bytes.length !== 21 || bytes[0] !== 0x41) throw new Error('This Tron address is not valid')
-    return pad(bytesToHex(bytes.slice(1)))
+    return tronWord(address)
 }
 
 export function bridgeCoin(chainId) {
@@ -109,10 +113,10 @@ export async function previewBridge({ wallet, from, to, coins, amount, quote }) 
     return previewFees({ wallet, network: from, coins, permissions, call, gasLimit: from.chainId === 42161 ? ARBITRUM_GAS : DEPOSIT_GAS, value: 0n })
 }
 
-export async function runBridge({ wallet, from, to, coins, amount, shown, fees, phrase, onStep }) {
+export async function runBridge({ wallet, from, to, coins, amount, shown, fees, phrase, onStep, ensureActive }) {
     const account = mnemonicToAccount(phrase)
     if (account.address !== getAddress(wallet.address)) throw new Error('This wallet does not match its address')
-    if (!addressOn(wallet, to)) throw new Error(`Turn on ${to.name} in this wallet first`)
+    if (!addressOn(wallet, to)) throw new Error(`This wallet needs an address on ${to.name} first`)
     if (to.chainId === TRON) {
         const own = await deriveAddresses(phrase, [to])
         if (own[to.chainId] !== addressOn(wallet, to)) throw new Error('This Tron address does not belong to this wallet')
@@ -120,7 +124,7 @@ export async function runBridge({ wallet, from, to, coins, amount, shown, fees, 
     const pool = pools[from.chainId]
     const contract = getAddress(bridgeCoin(from.chainId).contract)
     const record = { asset: ASSET }
-    const shared = { wallet, network: from, account, coins }
+    const shared = { wallet, network: from, account, coins, ensureActive }
     const freshQuote = async () => {
         const quote = await quoteBridge({ walletId: wallet.id, from: from.chainId, to: to.chainId, amount })
         if (quote.amountOut < leastArriving(shown.amountOut)) throw new Error('The price changed too much. Try again.')
@@ -132,5 +136,5 @@ export async function runBridge({ wallet, from, to, coins, amount, shown, fees, 
     onStep('Sending…')
     const quote = await freshQuote()
     const call = { to: pool, value: 0n, data: depositData({ wallet, from, to, amount, quote }) }
-    await signAndSend({ ...shared, call, limit: fees.action, record: { ...record, type: 'bridge', amount: amount.toString(), toAmount: quote.amountOut.toString(), toChainId: to.chainId } })
+    await signAndSend({ ...shared, call, limit: fees.action, record: { ...record, type: 'bridge', route: 'across', toAsset: ASSET, amount: amount.toString(), toAmount: quote.amountOut.toString(), toChainId: to.chainId } })
 }

@@ -20,8 +20,10 @@ class WalletController : public drogon::HttpController<WalletController>
     ADD_METHOD_TO(WalletController::restore, "/v1/wallets/{1}/restore", drogon::Post, "core::auth::AuthFilter");
     ADD_METHOD_TO(WalletController::addAddresses, "/v1/wallets/{1}/addresses", drogon::Post, "core::auth::AuthFilter");
     ADD_METHOD_TO(WalletController::phrase, "/v1/wallets/{1}/phrase", drogon::Get, "core::auth::AuthFilter");
+    ADD_METHOD_TO(WalletController::order, "/v1/wallets/order", drogon::Get, drogon::Put, "core::auth::AuthFilter");
     METHOD_LIST_END
 
+    drogon::Task<drogon::HttpResponsePtr> order(drogon::HttpRequestPtr request);
     drogon::Task<drogon::HttpResponsePtr> overview(drogon::HttpRequestPtr request);
     drogon::Task<drogon::HttpResponsePtr> create(drogon::HttpRequestPtr request);
     drogon::Task<drogon::HttpResponsePtr> addKeyring(drogon::HttpRequestPtr request);

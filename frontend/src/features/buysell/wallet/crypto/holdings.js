@@ -1,4 +1,4 @@
-import { toNumber } from './amounts'
+import { fullAmount, toNumber } from './amounts'
 import { coinOf, networksOf } from './coins'
 import { isListedId } from './listed'
 
@@ -12,6 +12,12 @@ export function holdingsOf(balances, symbol, networks) {
         const amount = amountOn(balances, network.chainId, symbol)
         return { network, decimals, amount, number: amount === null ? 0 : toNumber(amount, decimals), known: amount !== null }
     })
+}
+
+export function exactHoldings(holdings) {
+    const decimals = Math.max(0, ...holdings.map(item => item.decimals))
+    const total = holdings.reduce((sum, item) => sum + (item.amount ?? 0n) * 10n ** BigInt(decimals - item.decimals), 0n)
+    return fullAmount(total, decimals)
 }
 
 export function totalOf(balances, symbol, networks) {
@@ -44,45 +50,18 @@ export function totalDollars(balances, symbols, networks, prices) {
     }, 0)
 }
 
-function stepsOf(changes, symbol) {
-    return changes
-        .filter((change) => change.asset === symbol)
-        .map((change) => {
-            const coin = coinOf(change.chainId, symbol)
-            return { at: change.at, amount: coin ? toNumber(BigInt(change.amount), coin.decimals) : 0 }
-        })
-        .sort((a, b) => b.at - a.at)
-}
-
-export function holdingPoints({ balances, changes, series, symbols, networks, since, now }) {
-    const base = Object.values(series).sort((a, b) => b.length - a.length)[0] ?? []
-    if (!isLoaded(balances) || base.length === 0) return []
-    const from = Math.max(base[0].at, since)
-    const times = new Set([from, now])
-    for (const point of base) if (point.at > from && point.at < now) times.add(point.at)
-    for (const change of changes) {
-        if (change.at <= from || change.at > now) continue
-        times.add(change.at - 1)
-        times.add(change.at)
+export function dayChange(balances, symbols, networks, prices, series) {
+    if (!isLoaded(balances)) return null
+    let now = 0
+    let before = 0
+    for (const symbol of new Set(symbols)) {
+        const total = totalOf(balances, symbol, networks)
+        if (!(total > 0)) continue
+        const price = prices[symbol]?.price
+        const old = series[symbol]?.[0]?.price
+        if (price == null || old == null) return null
+        now += total * price
+        before += total * old
     }
-    const sorted = [...times].sort((a, b) => b - a)
-    const values = new Array(sorted.length).fill(0)
-
-    for (const symbol of symbols) {
-        const points = series[symbol]
-        if (!points?.length) continue
-        const steps = stepsOf(changes, symbol)
-        let held = totalOf(balances, symbol, networks)
-        let step = 0
-        let index = points.length - 1
-        sorted.forEach((at, i) => {
-            while (step < steps.length && steps[step].at > at) {
-                held -= steps[step].amount
-                step += 1
-            }
-            while (index > 0 && points[index].at > at) index -= 1
-            values[i] += Math.max(held, 0) * points[index].price
-        })
-    }
-    return sorted.map((at, i) => ({ at, value: values[i] })).reverse()
+    return { amount: now - before, percent: before > 0 ? ((now - before) / before) * 100 : 0 }
 }

@@ -1,0 +1,27 @@
+.retry {
+    position: relative;
+    height: 46px;
+    padding: 0 26px;
+    border: none;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.retry:disabled {
+    cursor: default;
+}
+
+.hidden {
+    visibility: hidden;
+}
+
+.spinner {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+}

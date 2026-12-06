@@ -1,0 +1,254 @@
+.page {
+    width: 100%;
+    max-width: 720px;
+    height: max-content;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    padding-bottom: 24px;
+}
+
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.title {
+    margin: 0 0 4px;
+    font-size: 16px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+}
+
+.hint {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--text-muted);
+}
+
+.options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 14px;
+}
+
+.option {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 10px 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--canvas);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.option:hover {
+    border-color: var(--border-strong);
+}
+
+.option:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.active,
+.active:hover {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.lightTone {
+    --p-canvas: #EFEBE3;
+    --p-panel: #F8F5EF;
+    --p-line: #DDD7CB;
+    --p-text: #2A2622;
+}
+
+.darkTone {
+    --p-canvas: #1C1C1C;
+    --p-panel: #2B2B2B;
+    --p-line: #45443F;
+    --p-text: #F7F7F7;
+}
+
+.preview {
+    display: flex;
+    gap: 6px;
+    height: 112px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--p-canvas);
+    overflow: hidden;
+}
+
+.rail {
+    width: 26%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 4px;
+}
+
+.rail i,
+.sheet > i {
+    height: 7px;
+    border-radius: 4px;
+    background: var(--p-line);
+}
+
+.rail i:first-child {
+    background: var(--accent);
+}
+
+.sheet {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 9px;
+    border-radius: 7px;
+    background: var(--p-panel);
+}
+
+.sheet > i:last-child {
+    width: 62%;
+}
+
+.hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 4px;
+}
+
+.hero b {
+    width: 46%;
+    height: 12px;
+    border-radius: 4px;
+    background: var(--p-text);
+}
+
+.hero em {
+    width: 24%;
+    height: 14px;
+    border-radius: 5px;
+    background: var(--accent);
+}
+
+.both {
+    position: relative;
+    display: block;
+    height: 112px;
+}
+
+.both .preview {
+    position: absolute;
+    inset: 0;
+}
+
+.both .darkTone {
+    clip-path: polygon(50% 0, 100% 0, 100% 100%, 50% 100%);
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 4px;
+}
+
+.text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.label {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.mark {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 50%;
+    color: var(--on-accent);
+}
+
+.mark svg {
+    width: 14px;
+    height: 14px;
+}
+
+.active .mark {
+    border-color: var(--accent);
+    background: var(--accent);
+}
+
+@media (max-width: 768px) {
+    .options {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .option {
+        flex-direction: row;
+        align-items: center;
+        padding: 10px 14px 10px 10px;
+        background: var(--panel);
+    }
+
+    .option > .preview,
+    .both {
+        flex: 0 0 112px;
+        width: 112px;
+        height: 76px;
+    }
+
+    .preview {
+        height: 76px;
+        padding: 6px;
+        gap: 5px;
+    }
+
+    .sheet {
+        gap: 5px;
+        padding: 6px;
+    }
+
+    .rail i,
+    .sheet > i {
+        height: 5px;
+    }
+
+    .hero b {
+        height: 8px;
+    }
+
+    .hero em {
+        height: 10px;
+    }
+
+    .row {
+        flex: 1;
+        padding: 0;
+    }
+}

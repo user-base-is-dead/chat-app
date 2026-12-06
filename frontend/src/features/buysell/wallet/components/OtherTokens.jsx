@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import styles from './OtherTokens.module.css'
 import { NetworkLogo } from './CoinLogo'
-import { shortAddress, shortAmount } from '../crypto/amounts'
+import { fullAmount, shortAddress } from '../crypto/amounts'
 
 function OtherTokens({ networks, balances }) {
     const [open, setOpen] = useState(false)
@@ -26,7 +26,7 @@ function OtherTokens({ networks, balances }) {
                                 <span className={styles.hint}>{symbol ? `${shortAddress(contract)} · ` : ''}{network.name}</span>
                             </span>
                             <span className={styles.end}>
-                                {decimals !== undefined && <span>{shortAmount(amount, decimals)}</span>}
+                                {decimals !== undefined && <span>{fullAmount(amount, decimals)}</span>}
                                 <span className={styles.unverified}>Unverified</span>
                             </span>
                         </div>

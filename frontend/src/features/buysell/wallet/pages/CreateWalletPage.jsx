@@ -1,18 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import styles from './WalletForm.module.css'
 import Input from '../../../../components/Input/Input'
 import Spinner from '../../../../components/Spinner/Spinner'
 import PasswordRules from '../components/PasswordRules'
 import PhraseView from '../components/PhraseView'
 import ScreenHeader from '../components/ScreenHeader'
-import { saveAddresses, saveKeyring, saveWallet } from '../api/wallets'
-import { createKeyring, lockPhrase, unlockMasterKey } from '../crypto/lock'
+import { saveAddresses, saveWallet } from '../api/wallets'
+import { createKeyring, lockPhrase } from '../crypto/lock'
 import { newPhrase, phraseAddress, readPhrase } from '../crypto/keys'
 import { deriveAddresses } from '../crypto/others/signer'
 import { passwordRules } from '../crypto/passwordRules'
 
-function CreateWalletPage({ existing, networks, keyring, onKeyring, onStale, onCreated, onDone, onBack }) {
-    const [words, setWords] = useState('')
+function CreateWalletPage({ existing, networks, onCreated, onDone, onBack }) {
+    const [words, setWords] = useState([])
+    const [draftWord, setDraftWord] = useState('')
     const [name, setName] = useState('')
     const [note, setNote] = useState('')
     const [password, setPassword] = useState('')
@@ -20,17 +21,63 @@ function CreateWalletPage({ existing, networks, keyring, onKeyring, onStale, onC
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
     const [created, setCreated] = useState(null)
+    const [pendingAddresses, setPendingAddresses] = useState(null)
+    const active = useRef(true)
+    useEffect(() => {
+        active.current = true
+        return () => { active.current = false }
+    }, [])
     const rules = passwordRules(password, repeat)
 
-    const edit = (setter) => (e) => {
-        setter(e.target.value)
+    const edit = setter => event => {
+        setter(event.target.value)
         setError('')
     }
 
+    const phraseText = [...words, draftWord].join(' ')
+
+    const acceptWords = (text) => {
+        const parts = text.trim().split(/\s+/).filter(Boolean)
+        if (!parts.length) return
+        if (words.length + parts.length > 12) {
+            setError('Enter exactly 12 recovery words')
+            return
+        }
+        setWords([...words, ...parts])
+        setDraftWord('')
+        setError('')
+    }
+
+    const editWord = (event) => {
+        const text = event.target.value
+        if (/\s/.test(text)) acceptWords(text)
+        else {
+            setDraftWord(text)
+            setError('')
+        }
+    }
+
+    const wordKey = (event) => {
+        if (event.nativeEvent.isComposing) return
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            acceptWords(draftWord)
+        } else if (event.key === 'Backspace' && !draftWord && words.length) {
+            setWords(words.slice(0, -1))
+            setError('')
+        }
+    }
+
+    const pasteWords = (event) => {
+        const text = event.clipboardData.getData('text').split(/12 words:/i).at(-1).trim()
+        if (!/\s/.test(text)) return
+        event.preventDefault()
+        acceptWords(text)
+    }
+
     const problem = () => {
-        if (existing && !readPhrase(words)) return 'Enter the 12 words correctly, in order, with spaces'
+        if (existing && !readPhrase(phraseText)) return 'Enter the 12 words correctly, in order, with spaces'
         if (!name.trim()) return 'Wallet name is required'
-        if (keyring) return password ? '' : 'Enter your wallet password'
         const missing = rules.find((rule) => !rule.met)
         return missing ? `Wallet password needs: ${missing.label}` : ''
     }
@@ -38,38 +85,44 @@ function CreateWalletPage({ existing, networks, keyring, onKeyring, onStale, onC
     const submit = async (e) => {
         e.preventDefault()
         if (busy) return
-        const found = problem()
+        const found = pendingAddresses ? '' : problem()
         setError(found)
         if (found) return
         setBusy(true)
         let masterKey = null
         try {
-            if (keyring) {
-                masterKey = await unlockMasterKey(keyring, password)
-            } else {
+            let pending = pendingAddresses
+            if (!pending) {
                 const fresh = await createKeyring(password)
                 masterKey = fresh.masterKey
-                await saveKeyring(fresh.keyring)
-                onKeyring(fresh.keyring)
+                const phrase = existing ? readPhrase(phraseText) : newPhrase()
+                const address = phraseAddress(phrase)
+                const addresses = await deriveAddresses(phrase, networks)
+                const saved = await saveWallet({
+                    name: name.trim(),
+                    note: note.trim(),
+                    address,
+                    lockedPhrase: lockPhrase(masterKey, phrase, address),
+                    keyring: fresh.keyring,
+                })
+                pending = { wallet: saved, addresses, phrase: existing ? null : phrase }
+                onCreated(saved)
+                setPendingAddresses(pending)
+                setPassword('')
+                setRepeat('')
+                setWords([])
+                setDraftWord('')
             }
-            const phrase = existing ? readPhrase(words) : newPhrase()
-            const address = phraseAddress(phrase)
-            const saved = await saveWallet({
-                name: name.trim(),
-                note: note.trim(),
-                address,
-                lockedPhrase: lockPhrase(masterKey, phrase, address),
-            })
-            const wallet = await deriveAddresses(phrase, networks).then((addresses) => saveAddresses(saved.id, addresses)).catch(() => saved)
-            setPassword('')
-            setRepeat('')
-            setWords('')
+            const wallet = Object.keys(pending.addresses).length
+                ? await saveAddresses(pending.wallet.id, pending.addresses) : pending.wallet
+            const phrase = pending.phrase
             onCreated(wallet)
+            if (!active.current) return
+            setPendingAddresses(null)
             if (existing) onDone(wallet.id)
             else setCreated({ wallet, phrase })
         } catch (err) {
-            if (err.code === 'keyring_exists') onStale()
-            setError(err.code === 'keyring_exists' ? 'A wallet password was already set on another device. Enter that password.' : err.message)
+            setError(err.message)
         } finally {
             masterKey?.fill(0)
             setBusy(false)
@@ -91,34 +144,51 @@ function CreateWalletPage({ existing, networks, keyring, onKeyring, onStale, onC
         <div className={styles.page}>
             <ScreenHeader title={existing ? 'Add existing wallet' : 'New wallet'} onBack={onBack} />
             <form className={styles.form} onSubmit={submit}>
-                {existing && (
-                    <label className={styles.wordsField}>
-                        <span>The 12 words of your wallet</span>
-                        <textarea
-                            rows={3}
-                            value={words}
-                            maxLength={600}
-                            autoCapitalize="none"
-                            autoComplete="off"
-                            autoCorrect="off"
-                            spellCheck={false}
-                            placeholder="word1 word2 word3 …"
-                            onChange={edit(setWords)}
-                        />
-                    </label>
+                {!pendingAddresses && existing && (
+                    <div className={styles.wordsField}>
+                        <label htmlFor="recovery-word">The 12 words of your wallet</label>
+                        <div className={styles.wordInput}>
+                            <div className={styles.maskedWords}>{words.map((_, index) =>
+                                <span key={index} aria-label={`Word ${index + 1} entered`}>{index + 1} · ••••</span>
+                            )}</div>
+                            <input
+                                id="recovery-word"
+                                type="password"
+                                value={draftWord}
+                                maxLength={600}
+                                autoCapitalize="none"
+                                autoComplete="off"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                enterKeyHint="next"
+                                disabled={busy}
+                                placeholder={words.length < 12 ? `Word ${words.length + 1}` : '12 words entered'}
+                                onChange={editWord}
+                                onKeyDown={wordKey}
+                                onPaste={pasteWords}
+                                aria-describedby="recovery-word-hint"
+                            />
+                        </div>
+                        {words.length > 0 && <button className={styles.clearWords} type="button" disabled={busy} onClick={() => {
+                            setWords([])
+                            setDraftWord('')
+                            setError('')
+                        }}>Clear recovery words</button>}
+                        <span id="recovery-word-hint" className={styles.hint}>Press Space or Enter after each word, or paste all 12 words.</span>
+                    </div>
                 )}
+                {pendingAddresses ? <p className={styles.hint}>Wallet saved. Finishing setup for its networks.</p> : <>
                 <Input label="Wallet name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
                 <Input label="Note: what is this wallet for? (optional)" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
                 <p className={styles.hint}>
-                    {keyring
-                        ? 'Enter your wallet password. It locks this wallet on your device before it is saved.'
-                        : 'Set one wallet password for all your wallets. Make it different from your login password. We never receive it, so we cannot reset it.'}
+                    Set a password for this wallet. You can choose a different password or enter the same one yourself. We never receive it, so we cannot reset it.
                 </p>
-                {!keyring && <PasswordRules rules={rules} started={password !== ''} />}
+                <PasswordRules rules={rules} started={password !== ''} />
                 <Input type="password" label="Wallet password" value={password} maxLength={128} onChange={edit(setPassword)} />
-                {!keyring && <Input type="password" label="Repeat wallet password" value={repeat} maxLength={128} onChange={edit(setRepeat)} />}
+                <Input type="password" label="Repeat wallet password" value={repeat} maxLength={128} onChange={edit(setRepeat)} />
+                </>}
                 {error && <p className={styles.error}>{error}</p>}
-                <button className={styles.primary} type="submit" disabled={busy}>{busy ? <Spinner size={20} /> : existing ? 'Add wallet' : 'Create wallet'}</button>
+                <button className={styles.primary} type="submit" disabled={busy}>{busy ? <Spinner size={20} /> : pendingAddresses ? 'Retry network setup' : existing ? 'Add wallet' : 'Create wallet'}</button>
             </form>
         </div>
     )

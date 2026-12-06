@@ -12,5 +12,9 @@ struct HistoryFilter
     std::string direction;
     std::string asset;
     int chainId = 0;
+    int64_t beforeAt = 0;
+    int64_t beforeId = 0;
+    bool swapsOnly = false;
+    bool reportFees = false;
 };
 }

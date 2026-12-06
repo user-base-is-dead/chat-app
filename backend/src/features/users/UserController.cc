@@ -2,6 +2,7 @@
 
 #include "core/auth/AuthFilter.h"
 #include "core/http/ApiError.h"
+#include "core/http/RateLimit.h"
 #include "features/realtime/Presence.h"
 
 namespace features::users
@@ -13,6 +14,11 @@ using core::http::errorResponse;
 using core::http::jsonResponse;
 using core::http::requireJson;
 using core::http::stringField;
+
+namespace
+{
+constexpr size_t kPasswordChecksPerMinute = 10;
+}
 
 drogon::Task<drogon::HttpResponsePtr> UserController::search(drogon::HttpRequestPtr request)
 {
@@ -74,6 +80,7 @@ drogon::Task<drogon::HttpResponsePtr> UserController::changePassword(drogon::Htt
 {
     try
     {
+        core::http::takeTurn("account.password", currentUserId(request), kPasswordChecksPerMinute);
         const auto &body = requireJson(request);
         co_await service_.changePassword(currentUserId(request),
                                          currentDeviceId(request),
@@ -91,6 +98,7 @@ drogon::Task<drogon::HttpResponsePtr> UserController::disable(drogon::HttpReques
 {
     try
     {
+        core::http::takeTurn("account.password", currentUserId(request), kPasswordChecksPerMinute);
         const auto &body = requireJson(request);
         co_await service_.disable(currentUserId(request), stringField(body, "password"));
         co_return drogon::HttpResponse::newHttpResponse(drogon::k204NoContent, drogon::CT_NONE);
@@ -105,6 +113,7 @@ drogon::Task<drogon::HttpResponsePtr> UserController::deleteAccount(drogon::Http
 {
     try
     {
+        core::http::takeTurn("account.password", currentUserId(request), kPasswordChecksPerMinute);
         const auto &body = requireJson(request);
         co_await service_.deleteAccount(currentUserId(request), stringField(body, "password"));
         co_return drogon::HttpResponse::newHttpResponse(drogon::k204NoContent, drogon::CT_NONE);

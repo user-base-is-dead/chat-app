@@ -1,43 +1,59 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import styles from '../pages/WalletForm.module.css'
-import Spinner from '../../../../components/Spinner/Spinner'
+import PaymentButton from './PaymentButton'
 import ScreenHeader from './ScreenHeader'
 import { outcomeOf, repeat, Unconfirmed } from '../crypto/submission'
+import { usePaymentOperation } from '../usePaymentOperation'
 
 const messages = {
-    '': 'The server or the network did not answer in time. The transfer may already be on its way, so do not start it again before checking.',
-    missing: 'The network has not received this transfer. You can send the same signed transfer again. It can only go through once.',
-    unsure: 'The network does not show this transfer yet. It can take a few minutes. Sending the same signed transfer again is safe, it can only go through once.',
-    waiting: 'The network has this transfer and is confirming it. Do not send it again.',
-    done: 'This transfer is confirmed.',
-    failed: 'This transfer failed. The amount did not leave your wallet. A network fee may still have been taken.',
+    '': 'The network response is delayed. Check this transaction ID to find out whether it went through.',
+    missing: 'We could not find this transaction yet. It may still appear on the network.',
+    unsure: 'This transaction was recorded. The network has yet to confirm its status.',
+    waiting: 'The network has this transaction and is waiting for confirmation.',
+    done: 'The network confirmed this transaction.',
+    failed: 'The network reported a failure. A network fee may still have been taken.',
 }
 
 function UnconfirmedStep({ attempt, title, onBack, onHistory, onRestart }) {
     const [outcome, setOutcome] = useState('')
-    const [busy, setBusy] = useState('')
+    const [busy, setBusy] = useState('Checking status…')
     const [error, setError] = useState('')
-    const settled = outcome === 'done' || outcome === 'waiting'
+    const operation = usePaymentOperation()
+    const settled = outcome === 'done' || outcome === 'failed'
     const permission = attempt.type === 'approve'
+    const exactRetry = attempt.send && (outcome === 'missing' || outcome === 'unsure')
 
-    const run = async (kind, action) => {
+    useEffect(() => {
+        let active = true
+        outcomeOf(attempt).then(status => {
+            if (active) setOutcome(status)
+        }).catch(() => {
+            if (active) setError('Could not check the status. Try again when the connection is available.')
+        }).finally(() => {
+            if (active) setBusy('')
+        })
+        return () => { active = false }
+    }, [attempt])
+
+    const run = (kind, action) => {
         if (busy) return
-        setBusy(kind)
-        setError('')
-        try {
-            setOutcome(await action())
-        } catch (err) {
-            setError(err instanceof Unconfirmed ? 'Still no answer. Check the status again in a moment.' : err.message)
-            if (err.code === 'transfer_rejected') setOutcome('failed')
-        } finally {
-            setBusy('')
-        }
+        void operation.run(async () => {
+            setBusy(kind)
+            setError('')
+            try {
+                setOutcome(await action())
+            } catch (err) {
+                setError(err instanceof Unconfirmed ? 'The response is still delayed. Check the status again in a moment.' : err.message)
+            } finally {
+                setBusy('')
+            }
+        })
     }
 
-    const check = () => run('check', () => outcomeOf(attempt))
-    const sendAgain = () => run('send', async () => {
+    const check = () => run('Checking status…', () => outcomeOf(attempt))
+    const sendAgain = () => run('Resubmitting same transaction…', async () => {
         await repeat(attempt)
-        return 'waiting'
+        return outcomeOf(attempt)
     })
 
     return (
@@ -45,15 +61,15 @@ function UnconfirmedStep({ attempt, title, onBack, onHistory, onRestart }) {
             <ScreenHeader title={title} onBack={onBack} />
             <div className={styles.form}>
                 <div className={styles.box}>
-                    <span className={styles.boxTitle}>{settled ? 'Sent' : outcome === 'failed' ? 'Failed' : 'Not confirmed yet'}</span>
-                    <span className={styles.hint} role="status">{messages[outcome]}</span>
-                    <span className={styles.fullAddress}>{attempt.hash}</span>
+                    <span className={styles.boxTitle}>{outcome === 'done' ? 'Confirmed' : outcome === 'failed' ? 'Failed' : 'Pending confirmation'}</span>
+                    <span className={styles.hint} role="status">{permission && outcome === 'done' ? 'Permission confirmed. Review the swap again to continue.' : messages[outcome]}</span>
+                    <span className={styles.transactionId}>{permission ? 'Permission transaction ID' : 'Transaction ID'}<strong>{attempt.hash}</strong></span>
                 </div>
                 {error && <p className={styles.error} role="alert">{error}</p>}
-                {!settled && outcome !== 'failed' && <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={check}>{busy === 'check' ? <Spinner size={20} /> : 'Check status'}</button>}
-                {(outcome === 'missing' || outcome === 'unsure') && <button className={styles.max} type="button" disabled={Boolean(busy)} onClick={sendAgain}>{busy === 'send' ? <Spinner size={18} /> : 'Send the same transfer again'}</button>}
-                {settled && !permission && <button className={styles.primary} type="button" onClick={onHistory}>Open History</button>}
-                {((settled && permission) || outcome === 'failed') && <button className={styles.primary} type="button" onClick={onRestart}>{permission && settled ? 'Back to swap' : 'Start again'}</button>}
+                {!settled && <PaymentButton type="button" onClick={check} busy={busy}>Check status</PaymentButton>}
+                {exactRetry && <button className={styles.paymentSecondary} type="button" disabled={Boolean(busy)} onClick={sendAgain}>Resubmit same transaction</button>}
+                {onHistory && <button className={styles.paymentSecondary} type="button" disabled={Boolean(busy)} onClick={onHistory}>Open History</button>}
+                {(outcome === 'failed' || (outcome === 'done' && permission)) && <PaymentButton type="button" onClick={onRestart}>Review again</PaymentButton>}
             </div>
         </div>
     )

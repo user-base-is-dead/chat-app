@@ -14,12 +14,12 @@ const tones = [
     ['#F29BB5', '#D9628A'],
 ]
 
-export function initials(name) {
+function initials(name) {
     const words = (name || '').trim().split(/\s+/).filter(Boolean)
     return words.slice(0, 2).map((word) => String.fromCodePoint(word.codePointAt(0))).join('').toUpperCase()
 }
 
-export function tone(name) {
+function tone(name) {
     let hash = 0
     for (let i = 0; i < (name || '').length; i++) hash = (Math.imul(hash, 31) + name.charCodeAt(i)) | 0
     return tones[((hash % tones.length) + tones.length) % tones.length]

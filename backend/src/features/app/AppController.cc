@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 
 #include "core/app/AppVersions.h"
 #include "core/http/ApiError.h"
@@ -16,7 +15,11 @@ drogon::Task<drogon::HttpResponsePtr> AppController::version(drogon::HttpRequest
     if (platform != "android" && platform != "web")
         co_return core::http::errorResponse(
             core::http::ApiError(drogon::k400BadRequest, "invalid_platform", "platform must be android or web"));
-    co_return core::http::jsonResponse(co_await core::app::versionInfo(platform));
+    const auto version = core::app::versionInfo(platform);
+    if (!version)
+        co_return core::http::errorResponse(
+            core::http::ApiError(drogon::k503ServiceUnavailable, "version_unavailable", "Version information is temporarily unavailable"));
+    co_return core::http::jsonResponse(*version);
 }
 
 drogon::Task<drogon::HttpResponsePtr> AppController::download(drogon::HttpRequestPtr, std::string name)
@@ -28,8 +31,14 @@ drogon::Task<drogon::HttpResponsePtr> AppController::download(drogon::HttpReques
     const auto path = std::filesystem::path("releases") / name;
     if (!valid || !std::filesystem::is_regular_file(path))
         co_return core::http::errorResponse(core::http::ApiError(drogon::k404NotFound, "not_found", "File not found"));
-    std::ifstream file(path, std::ios::binary);
-    std::string body((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    const auto size = file.tellg();
+    if (size <= 0)
+        co_return core::http::errorResponse(core::http::ApiError(drogon::k500InternalServerError, "download_failed", "Could not read release file"));
+    std::string body(static_cast<size_t>(size), '\0');
+    file.seekg(0);
+    if (!file.read(body.data(), static_cast<std::streamsize>(body.size())))
+        co_return core::http::errorResponse(core::http::ApiError(drogon::k500InternalServerError, "download_failed", "Could not read release file"));
     auto response = drogon::HttpResponse::newHttpResponse();
     response->setContentTypeString("application/vnd.android.package-archive");
     response->addHeader("Content-Disposition", "attachment; filename=\"" + name + "\"");

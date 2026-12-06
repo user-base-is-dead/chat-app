@@ -3,61 +3,61 @@ import { createContext, useEffect, useState } from 'react'
 export const SectionContext = createContext({ section: 'chat', openSection: () => {} })
 
 export function keptState() {
-    const { section, sectionDepth, walletView, chatOpen, infoOpen, requestsOpen } = window.history.state ?? {}
+    const { section, sectionDepth, walletView, walletTrail, chatOpen, infoOpen, requestsOpen } = window.history.state ?? {}
     const kept = {
-        ...(section && { section, sectionDepth, walletView }),
+        ...(section && { section, sectionDepth, walletView, walletTrail }),
         ...((chatOpen || infoOpen) && { chatOpen: true }),
         ...(requestsOpen && { requestsOpen: true }),
     }
     return Object.keys(kept).length > 0 ? kept : null
 }
 
-const lastSection = 'civenth.lastSection'
+const sections = new Set(['chat', 'wallet', 'market'])
+const remembered = new Map()
+
+const readSection = () => sections.has(window.history.state?.section) ? window.history.state.section : 'chat'
 
 export function restoreSection() {
-    if (location.pathname !== '/' || history.state || localStorage.getItem(lastSection) !== 'wallet') return
+    if (location.pathname !== '/') return
+    const navigation = performance.getEntriesByType('navigation')[0]?.type
+    if ((navigation === 'reload' || navigation === 'back_forward') && sections.has(history.state?.section)) return
     history.replaceState({ section: 'chat', sectionDepth: 0 }, '')
-    history.pushState({ section: 'wallet', sectionDepth: 1 }, '')
 }
 
 export function useSection() {
-    const [section, setSection] = useState(() => window.history.state?.section ?? 'chat')
+    const [section, setSection] = useState(readSection)
 
     useEffect(() => {
-        const handlePopState = () => setSection(window.history.state?.section ?? 'chat')
+        const handlePopState = () => {
+            if (window.history.state?.walletGuard) {
+                window.history.go(1)
+                return
+            }
+            setSection(readSection())
+        }
         window.addEventListener('popstate', handlePopState)
         return () => window.removeEventListener('popstate', handlePopState)
     }, [])
 
-    useEffect(() => { localStorage.setItem(lastSection, section) }, [section])
-
     const openSection = (next) => {
-        if (next === section) {
-            const depth = window.history.state?.sectionDepth ?? 1
-            if (next === 'wallet') {
-                const showWallets = () => {
-                    history.replaceState({ ...history.state, walletView: null }, '')
-                    window.dispatchEvent(new Event('wallet-home'))
-                }
-                if (depth > 1) {
-                    window.addEventListener('popstate', showWallets, { once: true })
-                    history.go(1 - depth)
-                } else showWallets()
-            }
-            return
+        if (!sections.has(next) || next === section) return
+        remembered.set(section, window.history.state ?? {})
+        const saved = remembered.get(next) ?? {}
+        if (next === 'wallet') {
+            const trail = saved.walletTrail?.length ? saved.walletTrail : saved.walletView ? [null, saved.walletView] : [null]
+            window.history.pushState({ section: next, sectionDepth: 1, walletGuard: true }, '')
+            trail.forEach((walletView, index) => {
+                window.history.pushState({ ...saved, section: next, sectionDepth: index + 1, walletView, walletTrail: trail.slice(0, index + 1) }, '')
+            })
+        } else {
+            window.history.pushState({ ...saved, section: next, sectionDepth: next === 'chat' ? 0 : 1 }, '')
         }
-        if (next === 'chat') {
-            const depth = window.history.state?.sectionDepth ?? 0
-            if (depth > 0) window.history.go(-depth)
-            else resetSection()
-            return
-        }
-        window.history.pushState({ section: next, sectionDepth: 1 }, '')
         setSection(next)
     }
 
     const resetSection = () => {
-        window.history.replaceState(null, '')
+        remembered.clear()
+        window.history.replaceState({ section: 'chat', sectionDepth: 0 }, '')
         setSection('chat')
     }
 

@@ -135,8 +135,11 @@ drogon::Task<Json::Value> FeeService::quote(int64_t userId, Wallet wallet, std::
 {
     if (!isAddress(recipient))
         throw ApiError(drogon::k400BadRequest, "invalid_address", "Enter a valid address");
-    const auto status = co_await relayer_.status();
     Json::Value reply;
+    reply["ready"] = false;
+    if (!isGasless(homeNetwork()))
+        co_return reply;
+    const auto status = co_await relayer_.status();
     reply["ready"] = status.ready;
     if (!status.ready)
         co_return reply;
@@ -153,6 +156,8 @@ drogon::Task<Json::Value> FeeService::quote(int64_t userId, Wallet wallet, std::
 
 drogon::Task<Transfer> FeeService::send(int64_t userId, Wallet wallet, Json::Value body)
 {
+    if (!isGasless(homeNetwork()))
+        throw paused();
     Transfer transfer{core::id::next(),
                       homeNetwork().chainId,
                       stringField(body, "op"),

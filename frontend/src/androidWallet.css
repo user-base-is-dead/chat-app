@@ -1,3 +1,35 @@
+.androidWallet #root { position: fixed; inset: 0; }
+.androidWallet body::before,
+.androidWallet body::after {
+    content: '';
+    position: fixed;
+    z-index: 4;
+    background: color-mix(in srgb, var(--canvas) 62%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+    pointer-events: none;
+}
+.androidWallet body::after {
+    inset: 0 0 auto;
+    height: var(--app-top, 0px);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.androidWallet body::before {
+    inset: auto 0 0;
+    height: var(--app-bottom, 0px);
+    background: color-mix(in srgb, #F8F5EF 62%, transparent);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+}
+
+.androidWallet[data-theme="dark"] body::before {
+    background: color-mix(in srgb, #2B2B2B 62%, transparent);
+}
+
+.androidWallet * { scrollbar-width: none !important; }
+.androidWallet *::-webkit-scrollbar { display: none !important; }
+
 @keyframes walletEnter {
     from { opacity: .55; transform: translateY(8px); }
     to { opacity: 1; transform: translateY(0); }
@@ -15,5 +47,11 @@
     .androidWallet dialog[open],
     .androidWallet [role="group"] + p {
         animation: walletEnter 190ms ease-out both !important;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .androidWallet[data-theme-animating] :is(body, main, section, header, nav, div, button, input, span, a) {
+        transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, box-shadow 180ms ease !important;
     }
 }

@@ -35,6 +35,8 @@ const networkLogos = {
     1000001950: tron, 1000001951: tron,
     1000005010: solana, 1000005011: solana,
     1000006070: ton, 1000006071: ton,
+    1100000005: coinFiles['../../../../assets/coins/dydx.svg'],
+    1100000020: coinFiles['../../../../assets/coins/fet.svg'],
 }
 
 for (const [path, file] of Object.entries(moreFiles)) networkLogos[Number(path.match(/(\d+)\.\w+$/)[1])] = file

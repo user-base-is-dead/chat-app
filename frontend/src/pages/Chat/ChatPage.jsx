@@ -304,6 +304,7 @@ function ChatPage({ user, onLogout, onUserChange, onAccountGone }) {
         let firstReady = true
         const connection = connectRealtime({
             onEvent: (event, data) => {
+                if (event === 'wallet.order') window.dispatchEvent(new Event('wallet-order-changed'))
                 if (event === 'app.version') {
                     if (data?.platform === APP_PLATFORM) checkVersion()
                     return
@@ -311,6 +312,7 @@ function ChatPage({ user, onLogout, onUserChange, onAccountGone }) {
                 realtimeHandlers.current?.onEvent(event, data)
             },
             onReady: () => {
+                window.dispatchEvent(new Event('wallet-order-changed'))
                 if (firstReady) {
                     firstReady = false
                     return
@@ -353,6 +355,7 @@ function ChatPage({ user, onLogout, onUserChange, onAccountGone }) {
         window.history.replaceState(keptState(), '')
         const handlePopState = () => {
             const state = window.history.state
+            if (state?.section && state.section !== 'chat') return
             const closing = !state?.chatOpen && !state?.infoOpen && openChatRef.current !== null
             const apply = () => {
                 setInnerSearch(state?.searchChat ?? null)
@@ -368,10 +371,13 @@ function ChatPage({ user, onLogout, onUserChange, onAccountGone }) {
         return () => window.removeEventListener('popstate', handlePopState)
     }, [])
 
+    const escapeActions = useRef({})
+
     useEffect(() => {
         if (!selectedChatId) return
         const handleKeyDown = (e) => {
-            if (e.key !== 'Escape' || e.defaultPrevented || e.repeat || document.querySelector('dialog[open], [aria-modal="true"], [role="menu"]')) return
+            const { closeMode, groupOpen, toggleMembers } = escapeActions.current
+            if ((window.history.state?.section && window.history.state.section !== 'chat') || e.key !== 'Escape' || e.defaultPrevented || e.repeat || document.querySelector('dialog[open], [aria-modal="true"], [role="menu"]')) return
             if (window.history.state?.searchChat || window.history.state?.infoOpen || window.history.state?.commentsOpen || window.history.state?.membersOpen) window.history.back()
             else if (inputMode?.chatId === selectedChatId) closeMode()
             else if (groupOpen && membersPanel && !isPhone()) toggleMembers()
@@ -958,6 +964,22 @@ function ChatPage({ user, onLogout, onUserChange, onAccountGone }) {
         if (document.visibilityState === 'visible' && isAfter(messageId, selectedChat.lastReadId)) markChatRead(selectedChat.id, messageId)
     }
 
+    useEffect(() => {
+        const onRefresh = event => {
+            if (event.detail.section !== 'chat') return
+            event.detail.waitUntil(syncList(chats))
+            const chat = selectedChat
+            if (chat && !pagesByChat[chat.id]?.hasNewer) event.detail.waitUntil(loadMessages(chat.id).then(list => {
+                setMessagesByChat(previous => ({
+                    ...previous,
+                    [chat.id]: mergeMessages(previous[chat.id], list.map(item => toMessage(item, user.id, chat.peerLastReadId))),
+                }))
+            }))
+        }
+        window.addEventListener('civenth-refresh', onRefresh)
+        return () => window.removeEventListener('civenth-refresh', onRefresh)
+    }, [chats, syncList, selectedChat, pagesByChat, user.id])
+
     const refreshChats = () => {
         syncList(chats)
     }
@@ -1103,6 +1125,10 @@ function ChatPage({ user, onLogout, onUserChange, onAccountGone }) {
         if (mode?.kind === 'edit') setInputClear((tick) => tick + 1)
         setInputMode(null)
     }
+
+    useEffect(() => {
+        escapeActions.current = { closeMode, groupOpen, toggleMembers }
+    })
 
     const jumpTo = async (chatId, messageId) => {
         if ((messagesByChat[chatId] || []).some((m) => m.id === messageId)) {

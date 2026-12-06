@@ -5,7 +5,7 @@
     border-right-color: transparent;
     border-radius: 50%;
     vertical-align: middle;
-    animation: spin 0.7s linear infinite;
+    animation: spin 0.7s linear infinite !important;
 }
 
 @keyframes spin {
@@ -16,6 +16,6 @@
 
 @media (prefers-reduced-motion: reduce) {
     .spinner {
-        animation-duration: 1.6s;
+        animation-duration: 1.6s !important;
     }
 }

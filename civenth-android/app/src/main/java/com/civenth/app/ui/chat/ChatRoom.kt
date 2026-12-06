@@ -558,6 +558,13 @@ class ChatRoom(
         }
     }
 
+    suspend fun pullRefresh() {
+        try {
+            fetchLatest()
+        } catch (_: ApiError) {
+        }
+    }
+
     private fun refreshLatest() {
         scope.launch {
             try {

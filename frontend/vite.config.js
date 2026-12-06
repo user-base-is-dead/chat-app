@@ -1,13 +1,14 @@
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
+import { env } from 'node:process'
 import { defineConfig } from 'vite'
 import { walletProto } from './vite.walletProto.js'
 
 const policy = [
   "default-src 'none'",
   "script-src 'self' 'wasm-unsafe-eval'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "connect-src 'self'",
@@ -34,9 +35,10 @@ export default defineConfig({
   ],
   worker: { plugins: () => [walletProto()] },
   server: {
+    host: '0.0.0.0',
     proxy: {
       '/v1': {
-        target: 'http://127.0.0.1:8080',
+        target: env.CIVENTH_API ?? 'http://127.0.0.1:8080',
         ws: true,
       },
     },

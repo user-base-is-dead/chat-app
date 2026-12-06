@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -8,6 +9,11 @@
 #include <json/value.h>
 
 #include "features/buysell/wallet/chain/Network.h"
+
+namespace drogon
+{
+class HttpClient;
+}
 
 namespace features::buysell::wallet
 {
@@ -28,6 +34,8 @@ class ChainUnavailable : public std::runtime_error
   public:
     ChainUnavailable();
 };
+
+std::shared_ptr<drogon::HttpClient> hostClient(const std::string &host);
 
 class ChainClient
 {

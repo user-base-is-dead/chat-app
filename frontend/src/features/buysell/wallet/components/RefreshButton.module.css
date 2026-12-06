@@ -7,9 +7,14 @@
     padding: 0;
     border: none;
     border-radius: 50%;
-    background: color-mix(in srgb, currentColor 16%, transparent);
-    color: inherit;
+    background: none;
+    color: var(--text-muted);
     cursor: pointer;
+}
+
+.button:hover {
+    background: var(--surface);
+    color: var(--text);
 }
 
 .icon {
@@ -18,8 +23,8 @@
 }
 
 .icon svg {
-    width: 19px;
-    height: 19px;
+    width: 18px;
+    height: 18px;
 }
 
 .slow {

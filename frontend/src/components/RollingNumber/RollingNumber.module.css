@@ -1,0 +1,31 @@
+.number {
+    display: inline-flex;
+    align-items: flex-end;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.digit {
+    display: inline-block;
+    height: 1.2em;
+    overflow: hidden;
+    line-height: 1.2em;
+}
+
+.strip {
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+.strip span,
+.sign {
+    height: 1.2em;
+    line-height: 1.2em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .strip {
+        transition: none !important;
+    }
+}

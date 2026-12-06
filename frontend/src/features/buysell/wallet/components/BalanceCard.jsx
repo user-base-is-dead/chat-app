@@ -1,59 +1,41 @@
-import { useState } from 'react'
 import styles from './BalanceCard.module.css'
 import SettingsIcon from '../../../../components/Icons/SettingsIcon'
-import CopyIcon from '../../../../components/Icons/CopyIcon'
-import BalanceGraph from './BalanceGraph'
 import RefreshButton from './RefreshButton'
-import { copyText } from '../copyText'
-import { dollars, dollarsOrDash, percentText, shortAddress } from '../crypto/amounts'
+import RollingNumber from '../../../../components/RollingNumber/RollingNumber'
+import Spinner from '../../../../components/Spinner/Spinner'
+import { balanceDollars, dollars, percentText } from '../crypto/amounts'
 
-function BalanceCard({ wallet, testnet, total, partial, points, moves, isNew, refreshing, onRefresh, onSettings }) {
-    const [copied, setCopied] = useState(false)
-    const [point, setPoint] = useState(null)
-    const start = points[0]?.value
-    const moved = start === undefined || total === null ? null : total - start
-    const rising = moved === null || moved >= 0
-    const percent = moved !== null && !moves && start > 0 ? (moved / start) * 100 : null
-    const shown = total === null ? null : point && points.length > 1 ? point.value : total
-
-    const copyAddress = async () => {
-        if (!await copyText(wallet.address)) return
-        setCopied(true)
-        setTimeout(() => setCopied(false), 1500)
-    }
+function BalanceCard({ wallet, testnet, total, partial, change, refreshing, onRefresh, onSettings, children }) {
+    const shown = change && total > 0
+    const rising = !change || change.amount >= 0
 
     return (
-        <section className={styles.card}>
+        <section className={styles.card} aria-label="Wallet balance and actions">
             <div className={styles.top}>
                 <span className={styles.name}>{wallet.name}</span>
                 {(wallet.deletedAt || testnet) && <span className={styles.badge}>{wallet.deletedAt ? 'Deleted' : 'Testnet'}</span>}
                 <span className={styles.space} />
-                <button type="button" className={styles.settings} aria-label="Wallet settings" title="Wallet settings" onClick={onSettings}><SettingsIcon /></button>
                 <RefreshButton running={refreshing} onRefresh={onRefresh} />
+                <button type="button" className={styles.settings} aria-label="Wallet settings" title="Wallet settings" onClick={onSettings}><SettingsIcon /></button>
             </div>
             {wallet.note && <p className={styles.note}>{wallet.note}</p>}
             <div className={styles.main}>
                 <div className={styles.amounts}>
                     <span className={styles.caption}>{partial && total !== null ? 'Balance loaded so far' : 'Total balance'}</span>
-                    <span className={styles.total}>{dollarsOrDash(shown)}</span>
-                    {point ? (
-                        <span className={styles.change}>{new Date(point.at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>
-                    ) : moved !== null && (
-                        <span className={`${styles.change} ${rising ? styles.up : styles.down}`}>
-                            <span className={rising ? styles.arrow : `${styles.arrow} ${styles.arrowDown}`} />
-                            {dollars(Math.abs(moved))}{percent !== null && ` (${percentText(percent)})`} {isNew ? 'since added' : 'in 24h'}{moves ? ', with transfers' : ''}
-                        </span>
-                    )}
+                    <span className={styles.total}>
+                        {total === null ? <span className={styles.loading} aria-label="Loading balance"><Spinner size={24} /></span> : <RollingNumber text={balanceDollars(total)} />}
+                    </span>
+                    <span className={`${styles.change} ${shown ? (rising ? styles.up : styles.down) : ''}`} aria-hidden={!shown}>
+                        {shown && (
+                            <>
+                                <span className={rising ? styles.arrow : `${styles.arrow} ${styles.arrowDown}`} />
+                                {dollars(Math.abs(change.amount))} ({percentText(change.percent)})
+                            </>
+                        )}
+                    </span>
                 </div>
-                {points.length > 1 && (
-                    <div className={styles.graph}>
-                        <BalanceGraph points={points} rising={rising} label={`Your holdings, now ${dollarsOrDash(total)}`} onPoint={setPoint} />
-                    </div>
-                )}
+                {children}
             </div>
-            <button className={styles.address} type="button" onClick={copyAddress}>
-                <CopyIcon />{copied ? 'Address copied' : shortAddress(wallet.address)}
-            </button>
         </section>
     )
 }

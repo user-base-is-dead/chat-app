@@ -275,6 +275,12 @@ class ChatsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshNow() = refresh()
 
+    suspend fun pullRefresh() {
+        refresh()
+        refreshJob?.join()
+        AppUpdate.check(app.http)
+    }
+
     fun roomCreated(chat: Chat, user: User) {
         all = all.filterNot { it.id == chat.id } + chat
         openChat(chat, user, focusInput = chat.canSend)
@@ -369,6 +375,10 @@ class ChatsViewModel(application: Application) : AndroidViewModel(application) {
 
     @OptIn(FlowPreview::class)
     private fun watchEvents() {
+        realtime.events
+            .filter { it.name == "wallet.order" || it.name == "ready" }
+            .onEach { app.walletOrderUpdates.tryEmit(Unit) }
+            .launchIn(viewModelScope)
         realtime.events
             .filter { it.name in listEvents }
             .debounce(REFRESH_WAIT)

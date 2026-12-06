@@ -9,6 +9,7 @@
 #include "core/auth/AuthFilter.h"
 #include "core/database/Database.h"
 #include "core/http/ApiError.h"
+#include "core/http/RateLimit.h"
 #include "core/id/Snowflake.h"
 #include "core/security/Tokens.h"
 
@@ -21,6 +22,8 @@ using core::http::errorResponse;
 using core::http::jsonResponse;
 
 constexpr size_t kMaxPhotoSize = 5 * 1024 * 1024;
+constexpr size_t kUploadsPerMinute = 12;
+constexpr int64_t kStoragePerUser = 200 * 1024 * 1024;
 
 std::filesystem::path photoFolder()
 {
@@ -43,12 +46,21 @@ drogon::Task<drogon::HttpResponsePtr> MediaController::uploadPhoto(drogon::HttpR
 {
     try
     {
+        const auto userId = core::auth::currentUserId(request);
+        core::http::takeTurn("media.upload", userId, kUploadsPerMinute);
         const auto body = request->body();
         if (body.empty() || body.size() > kMaxPhotoSize)
             throw ApiError(drogon::k400BadRequest, "invalid_photo", "Photo must be under 5 MB");
         const auto extension = photoExtension(body);
         if (extension.empty())
             throw ApiError(drogon::k400BadRequest, "invalid_photo", "Photo must be JPG, PNG or WebP");
+
+        const auto stored = co_await core::database::client()->execSqlCoro(
+            "SELECT COALESCE(sum(size), 0)::bigint AS used FROM media WHERE owner_id = $1", userId);
+        if (stored[0]["used"].as<int64_t>() + static_cast<int64_t>(body.size()) > kStoragePerUser)
+            throw ApiError(drogon::k413RequestEntityTooLarge,
+                           "storage_full",
+                           "You have reached your photo storage limit. Delete some photos and try again.");
 
         const auto key = core::security::randomHex(16) + "." + extension;
         std::filesystem::create_directories(photoFolder());
@@ -63,7 +75,7 @@ drogon::Task<drogon::HttpResponsePtr> MediaController::uploadPhoto(drogon::HttpR
         co_await core::database::client()->execSqlCoro(
             "INSERT INTO media (id, owner_id, storage_key, size) VALUES ($1, $2, $3, $4)",
             id,
-            core::auth::currentUserId(request),
+            userId,
             key,
             static_cast<int64_t>(body.size()));
 

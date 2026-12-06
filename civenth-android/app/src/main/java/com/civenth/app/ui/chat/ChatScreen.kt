@@ -1,5 +1,11 @@
 package com.civenth.app.ui.chat
 
+import com.civenth.app.ui.main.FrostedNavigation
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.pointer.pointerInput
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -441,11 +447,22 @@ fun ChatScreen(
         }
     }
 
+    val navBackdrop = rememberGraphicsLayer()
+    var navOrigin by remember { mutableStateOf(Offset.Zero) }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Stage),
     ) {
+        Box(Modifier.fillMaxSize()
+            .onGloballyPositioned { navOrigin = it.positionInRoot() }
+            .drawWithContent {
+                navBackdrop.record {
+                    drawRect(Stage)
+                    this@drawWithContent.drawContent()
+                }
+                drawLayer(navBackdrop)
+            }) {
         Doodle(DoodleInk, tileSize = ChatDoodleTile, solid = true)
         Column(
             modifier = Modifier
@@ -708,6 +725,8 @@ fun ChatScreen(
                 }
             }
         }
+        }
+        FrostedNavigation(navBackdrop, { navOrigin }, Modifier.align(Alignment.BottomCenter))
         room.pinned?.let { pinned ->
             PinnedBar(
                 message = pinned,

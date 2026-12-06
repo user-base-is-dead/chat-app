@@ -10,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,15 +104,16 @@ private fun LaunchLogo() {
 }
 
 @Composable
+@OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
 private fun AppRoot(session: SessionViewModel = viewModel()) {
     val state by session.state.collectAsStateWithLifecycle()
 
-    Crossfade(targetState = state::class, label = "session") { screen ->
-        val current = state
-        when {
-        screen == SessionState.Loading::class -> Centered { CircularProgressIndicator() }
-        screen == SessionState.LoggedOut::class -> AuthScreen(onLogin = session::loggedIn)
-        screen == SessionState.Offline::class -> Centered {
+    val transition = updateTransition(targetState = state, label = "session")
+    transition.Crossfade(contentKey = { it::class }) { current ->
+        when (current) {
+        SessionState.Loading -> Centered { CircularProgressIndicator() }
+        SessionState.LoggedOut -> AuthScreen(onLogin = session::loggedIn)
+        SessionState.Offline -> Centered {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -120,9 +122,8 @@ private fun AppRoot(session: SessionViewModel = viewModel()) {
                 Button(onClick = session::restore) { Text("Retry") }
             }
         }
-        current is SessionState.LoggedIn -> Box(Modifier.fillMaxSize()) {
+        is SessionState.LoggedIn -> com.civenth.app.ui.main.MenuScreen(current.user.id) {
             MainScreen(current.user, session::restore, session::loggedIn, session::accountGone, session::logout)
-            com.civenth.app.ui.main.MenuScreen(current.user.id)
         }
         }
     }

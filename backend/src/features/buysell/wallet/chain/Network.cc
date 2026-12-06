@@ -16,14 +16,14 @@ namespace
 {
 const std::vector<Network> kMainnets = {
     {56, "BNB Smart Chain", false, "BNB", {"https://bsc-rpc.publicnode.com", "https://bsc-dataseed.bnbchain.org"}, 3},
-    {1, "Ethereum", false, "ETH", {"https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"}, 3},
-    {137, "Polygon", false, "POL", {"https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org"}, 16},
-    {42161, "Arbitrum One", false, "ETH", {"https://arbitrum-one-rpc.publicnode.com"}, 5},
+    {1, "Ethereum", false, "ETH", {"https://ethereum-rpc.publicnode.com", "https://rpc.mevblocker.io"}, 3},
+    {137, "Polygon", false, "POL", {"https://polygon-bor-rpc.publicnode.com", "https://polygon.gateway.tenderly.co"}, 16},
+    {42161, "Arbitrum One", false, "ETH", {"https://arb1.arbitrum.io/rpc", "https://arbitrum-one-rpc.publicnode.com"}, 5},
     {8453, "Base", false, "ETH", {"https://base-rpc.publicnode.com", "https://mainnet.base.org"}, 5},
     {10, "Optimism", false, "ETH", {"https://optimism-rpc.publicnode.com", "https://mainnet.optimism.io"}, 5},
     {43114, "Avalanche", false, "AVAX", {"https://avalanche-c-chain-rpc.publicnode.com"}, 3},
-    {1000000000, "Bitcoin", false, "BTC", {"https://mempool.space/api"}, 0, "utxo"},
-    {1000001950, "Tron", false, "TRX", {"https://api.trongrid.io"}, 0, "tron"},
+    {1000000000, "Bitcoin", false, "BTC", {"https://mempool.space/api", "https://blockstream.info/api"}, 0, "utxo"},
+    {1000001950, "Tron", false, "TRX", {"https://api.trongrid.io", "https://tron-rpc.publicnode.com"}, 0, "tron"},
     {1000005010, "Solana", false, "SOL", {"https://api.mainnet-beta.solana.com"}, 0, "solana"},
     {1000006070, "TON", false, "TON", {"https://toncenter.com/api/v3"}, 0, "ton"},
     {1000001440, "XRP Ledger", false, "XRP", {"https://xrplcluster.com", "https://s1.ripple.com:51234"}, 0, "ripple"},
@@ -88,6 +88,12 @@ void loadNetworks()
         network.more = item;
         allNetworks.push_back(network);
     }
+    const auto &wanted = core::config::settings().walletChains;
+    if (wanted.empty())
+        return;
+    std::erase_if(allNetworks, [&](const Network &network) { return std::find(wanted.begin(), wanted.end(), network.chainId) == wanted.end(); });
+    if (allNetworks.size() != wanted.size())
+        throw std::runtime_error("wallet_chains lists a network that does not exist");
 }
 
 void loadCoins()
@@ -195,7 +201,13 @@ Json::Value toJson(const Network &network)
     json["native"] = network.native;
     json["kind"] = network.kind;
     json["extra"] = network.extra;
+    json["gasless"] = isGasless(network);
     return json;
+}
+
+bool isGasless(const Network &network)
+{
+    return core::config::settings().walletGasless && network.chainId == homeNetwork().chainId && (network.chainId == 56 || network.chainId == 97);
 }
 
 bool isAddress(const std::string &value)

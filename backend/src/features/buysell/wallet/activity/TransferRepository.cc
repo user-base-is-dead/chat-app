@@ -8,7 +8,7 @@ namespace features::buysell::wallet
 namespace
 {
 const std::string kColumns =
-    "t.id, t.hash, t.asset, t.recipient, t.amount, t.nonce, t.status, t.op_hash, t.network_fee, t.service_fee, t.fee_asset, t.chain_id, t.memo, t.type, t.to_asset, t.to_amount, t.to_chain_id, t.to_status, t.to_hash, t.fee_exact, "
+    "t.id, t.hash, t.asset, t.recipient, t.amount, t.nonce, t.status, t.op_hash, t.network_fee, t.service_fee, t.fee_asset, t.chain_id, t.memo, t.type, t.to_asset, t.to_amount, t.to_chain_id, t.to_status, t.to_hash, t.fee_exact, t.route, "
     "(extract(epoch FROM t.created_at) * 1000)::bigint AS created_at";
 
 Transfer transferFromRow(const drogon::orm::Row &row)
@@ -33,7 +33,8 @@ Transfer transferFromRow(const drogon::orm::Row &row)
                     row["to_chain_id"].as<int>(),
                     row["to_status"].as<std::string>(),
                     row["to_hash"].as<std::string>(),
-                    row["fee_exact"].as<bool>()};
+                    row["fee_exact"].as<bool>(),
+                    row["route"].as<std::string>()};
 }
 }
 
@@ -41,8 +42,8 @@ drogon::Task<bool> TransferRepository::add(int64_t walletId, Transfer transfer)
 {
     const auto rows = co_await core::database::client()->execSqlCoro(
         "INSERT INTO wallet_transfers "
-        "(id, wallet_id, chain_id, hash, asset, recipient, amount, nonce, op_hash, network_fee, service_fee, fee_asset, memo, type, to_asset, to_amount, to_chain_id, to_status) "
-        "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) ON CONFLICT DO NOTHING",
+        "(id, wallet_id, chain_id, hash, asset, recipient, amount, nonce, op_hash, network_fee, service_fee, fee_asset, memo, type, to_asset, to_amount, to_chain_id, to_status, route) "
+        "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) ON CONFLICT DO NOTHING",
         transfer.id,
         walletId,
         transfer.chainId,
@@ -60,7 +61,8 @@ drogon::Task<bool> TransferRepository::add(int64_t walletId, Transfer transfer)
         transfer.toAsset,
         transfer.toAmount,
         transfer.toChainId,
-        transfer.toStatus);
+        transfer.toStatus,
+        transfer.route);
     co_return rows.affectedRows() > 0;
 }
 
@@ -105,14 +107,20 @@ drogon::Task<std::vector<Transfer>> TransferRepository::list(int64_t walletId, H
         "SELECT " + kColumns + " FROM wallet_transfers t WHERE t.wallet_id = $1 AND t.chain_id = ANY($2::int[]) AND ($6::int = 0 OR t.chain_id = $6) "
         "AND ($3::bigint = 0 OR t.created_at >= to_timestamp($3::bigint / 1000.0)) "
         "AND ($4::bigint = 0 OR t.created_at <= to_timestamp($4::bigint / 1000.0)) "
-        "AND ($5::text = '' OR t.asset = $5) ORDER BY t.created_at DESC LIMIT " +
+        "AND ($5::text = '' OR t.asset = $5) "
+        "AND ($7::bigint = 0 OR ((extract(epoch FROM t.created_at) * 1000)::bigint, t.id) < ($7::bigint, $8::bigint)) "
+        "AND (NOT $9::boolean OR t.type IN ('swap', 'bridge')) "
+        "ORDER BY (extract(epoch FROM t.created_at) * 1000)::bigint DESC, t.id DESC LIMIT " +
             std::to_string(limit),
         walletId,
         chainIdList(),
         filter.from,
         filter.to,
         filter.asset,
-        filter.chainId);
+        filter.chainId,
+        filter.beforeAt,
+        filter.beforeId,
+        filter.swapsOnly);
     std::vector<Transfer> transfers;
     for (const auto &row : rows)
         transfers.push_back(transferFromRow(row));

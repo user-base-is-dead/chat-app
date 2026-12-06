@@ -1,6 +1,6 @@
 import styles from './WalletRow.module.css'
 import { WalletIcon } from './WalletIcons'
-import { shortAddress } from '../crypto/amounts'
+import Spinner from '../../../../components/Spinner/Spinner'
 
 function WalletRow({ wallet, total, active, onOpen }) {
     return (
@@ -8,9 +8,9 @@ function WalletRow({ wallet, total, active, onOpen }) {
             <span className={styles.icon}><WalletIcon /></span>
             <span className={styles.text}>
                 <span className={styles.name}>{wallet.name}</span>
-                <span className={styles.hint}>{wallet.note || shortAddress(wallet.address)}</span>
+                {wallet.note && <span className={styles.hint}>{wallet.note}</span>}
             </span>
-            <span className={styles.amounts}>{total}</span>
+            <span className={styles.amounts}>{total ?? <Spinner size={16} />}</span>
         </button>
     )
 }

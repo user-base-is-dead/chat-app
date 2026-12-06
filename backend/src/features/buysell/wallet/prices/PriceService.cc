@@ -210,6 +210,18 @@ drogon::Task<> refreshTokenSeries(std::string key, std::string coin, std::string
 }
 
 int64_t extraAskedAt = 0;
+int64_t dayAskedAt = 0;
+constexpr int64_t kDayEveryMs = 5 * 60 * 1000;
+constexpr int64_t kDayMinSpanMs = 20 * 60 * kMinuteMs;
+
+double dayPriceOf(const std::string &asset, int64_t now)
+{
+    const auto found = allSeries.find(asset + " 1d");
+    if (found == allSeries.end() || found->second.points.empty())
+        return 0;
+    const auto &first = found->second.points.front();
+    return now - first.at >= kDayMinSpanMs ? first.price : 0;
+}
 
 drogon::Task<> refreshExtraTicks()
 {
@@ -267,6 +279,32 @@ drogon::Task<Json::Value> PriceService::live()
     {
         LOG_WARN << "Prices not updated: " << error.what();
     }
+    if (takeTurn(dayAskedAt, kDayEveryMs))
+    {
+        std::vector<std::string> assets;
+        {
+            std::lock_guard lock(mutex);
+            for (const auto &[asset, tick] : ticks)
+            {
+                if (tick.price > 0 && asset.find('~') == std::string::npos)
+                    assets.push_back(asset);
+            }
+        }
+        drogon::async_run([assets]() -> drogon::Task<> {
+            PriceService service;
+            for (const auto &asset : assets)
+            {
+                try
+                {
+                    co_await service.history(asset, "1d");
+                }
+                catch (const std::exception &)
+                {
+                }
+                co_await drogon::sleepCoro(drogon::app().getLoop(), 0.3);
+            }
+        });
+    }
     std::lock_guard lock(mutex);
     const auto now = nowMs();
     Json::Value reply(Json::objectValue);
@@ -276,6 +314,9 @@ drogon::Task<Json::Value> PriceService::live()
             continue;
         reply[asset]["price"] = tick.price;
         reply[asset]["at"] = static_cast<Json::Int64>(tick.at);
+        const auto day = dayPriceOf(asset, now);
+        if (day > 0)
+            reply[asset]["dayPrice"] = day;
     }
     co_return reply;
 }

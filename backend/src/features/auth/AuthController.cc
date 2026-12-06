@@ -1,7 +1,11 @@
 #include "features/auth/AuthController.h"
 
+#include <algorithm>
+#include <cctype>
+
 #include "core/auth/AuthFilter.h"
 #include "core/http/ApiError.h"
+#include "core/http/RateLimit.h"
 
 namespace features::auth
 {
@@ -10,11 +14,26 @@ using core::http::errorResponse;
 using core::http::jsonResponse;
 using core::http::requireJson;
 using core::http::stringField;
+using core::http::takeTurn;
+
+namespace
+{
+constexpr size_t kLoginsPerAccount = 10;
+constexpr size_t kLoginsPerAddress = 30;
+constexpr size_t kSignupsPerAddress = 10;
+
+std::string lowerText(std::string text)
+{
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return std::tolower(letter); });
+    return text;
+}
+}
 
 drogon::Task<drogon::HttpResponsePtr> AuthController::registerUser(drogon::HttpRequestPtr request)
 {
     try
     {
+        takeTurn("auth.register", request->peerAddr().toIp(), kSignupsPerAddress);
         const auto &body = requireJson(request);
         auto user = co_await service_.registerUser(
             stringField(body, "displayName"), stringField(body, "username"), stringField(body, "password"));
@@ -32,8 +51,13 @@ drogon::Task<drogon::HttpResponsePtr> AuthController::login(drogon::HttpRequestP
 {
     try
     {
+        takeTurn("auth.login.address", request->peerAddr().toIp(), kLoginsPerAddress);
         const auto &body = requireJson(request);
-        auto session = co_await service_.login(stringField(body, "username"),
+        const auto username = stringField(body, "username");
+        if (username.size() > 32)
+            throw ApiError(drogon::k401Unauthorized, "invalid_credentials", "Invalid username or password");
+        takeTurn("auth.login.account", lowerText(username), kLoginsPerAccount);
+        auto session = co_await service_.login(username,
                                                stringField(body, "password"),
                                                stringField(body, "platform"),
                                                stringField(body, "deviceName"));

@@ -36,6 +36,9 @@ class ApiClient(private val tokens: TokenStore) {
     suspend fun authorized(path: String, method: String = "GET", body: JSONObject? = null): JSONObject? =
         parseObject(withRefresh { token -> fetch(path, method, body, token) })
 
+    suspend fun authorizedWallet(path: String, method: String = "GET", body: JSONObject? = null): JSONObject? =
+        parseObject(withRefresh { token -> fetch(path, method, body, token, baseUrl = if (BuildConfig.BUILD_TYPE == "preview") BuildConfig.WEB_URL else BuildConfig.API_URL) })
+
     suspend fun authorizedList(path: String): JSONArray {
         val text = withRefresh { token -> fetch(path, "GET", null, token) }
         return try {
@@ -56,10 +59,11 @@ class ApiClient(private val tokens: TokenStore) {
         body: JSONObject?,
         token: String?,
         raw: RequestBody? = null,
+        baseUrl: String = BuildConfig.API_URL,
     ): String? = withContext(Dispatchers.IO) {
         val payload = raw ?: body?.toString()?.toRequestBody(JSON_TYPE)
         val request = Request.Builder()
-            .url("${BuildConfig.API_URL}/v1$path")
+            .url("$baseUrl/v1$path")
             .method(method, payload ?: if (method == "POST") ByteArray(0).toRequestBody() else null)
             .header("X-App-Platform", APP_PLATFORM)
             .header("X-App-Version", APP_VERSION)

@@ -54,7 +54,7 @@ export function accessToken() {
     return readItem(ACCESS_KEY)
 }
 
-export async function send(path, { method = 'GET', body, raw, token, onResponse } = {}) {
+export async function send(path, { method = 'GET', body, raw, token, onResponse, signal } = {}) {
     const headers = { 'X-App-Platform': APP_PLATFORM, 'X-App-Version': APP_VERSION }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (raw) headers['Content-Type'] = raw.type || 'application/octet-stream'
@@ -65,9 +65,11 @@ export async function send(path, { method = 'GET', body, raw, token, onResponse 
         response = await fetch(`/v1${path}`, {
             method,
             headers,
+            signal,
             body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
         })
     } catch {
+        if (signal?.aborted) throw new ApiError(0, 'timeout', 'The server took too long to respond.')
         throw new ApiError(0, 'network', 'Cannot reach the server. Check your connection.')
     }
 

@@ -10,6 +10,7 @@
 #include "core/text/Text.h"
 #include "features/buysell/wallet/chain/Network.h"
 #include "features/buysell/wallet/chain/others/AddressCode.h"
+#include "features/buysell/wallet/vault/WalletPasswordProof.h"
 
 namespace features::buysell::wallet
 {
@@ -85,6 +86,20 @@ std::string cleanKdf(const Json::Value &kdf)
     writer["indentation"] = "";
     return Json::writeString(writer, clean);
 }
+
+std::string cleanProtection(const Json::Value &value)
+{
+    if (!value.isObject()) throw invalid("Wallet encryption is not valid");
+    cleanKdf(value["kdf"]);
+    const auto locked = lockedField(value, "lockedKey");
+    if (locked.size() != 144) throw invalid("Wallet encryption key is not valid");
+    Json::Value clean;
+    clean["kdf"] = value["kdf"];
+    clean["lockedKey"] = locked;
+    Json::StreamWriterBuilder writer;
+    writer["indentation"] = "";
+    return Json::writeString(writer, clean);
+}
 }
 
 Json::Value toJson(const Wallet &wallet)
@@ -144,13 +159,14 @@ drogon::Task<Wallet> WalletService::create(int64_t userId, Json::Value body)
     if (!isAddress(address))
         throw invalid("Address is not valid");
     const auto locked = lockedField(body, "lockedPhrase");
-    const auto keyring = co_await wallets_.keyring(userId);
-    if (!keyring)
+    std::string protection;
+    if (body.isMember("keyring")) protection = cleanProtection(body["keyring"]);
+    else if (!(co_await wallets_.keyring(userId)))
         throw ApiError(drogon::k409Conflict, "no_keyring", "Set a wallet password first");
     const auto existing = co_await wallets_.list(userId);
     if (existing.size() >= kMaxWallets)
         throw ApiError(drogon::k409Conflict, "too_many_wallets", "You can have up to 50 wallets");
-    const auto wallet = co_await wallets_.add(core::id::next(), userId, name, note, address, locked);
+    const auto wallet = co_await wallets_.add(core::id::next(), userId, name, note, address, locked, protection);
     if (!wallet)
         throw ApiError(drogon::k409Conflict, "wallet_exists", "This wallet is already saved");
     co_return *wallet;
@@ -192,12 +208,44 @@ drogon::Task<std::string> WalletService::lockedPhrase(int64_t walletId, int64_t 
 
 drogon::Task<Wallet> WalletService::update(int64_t walletId, int64_t userId, Json::Value body)
 {
+    if (body.isMember("keyring"))
+    {
+        const auto wallet = co_await require(walletId, userId);
+        if (!body.isMember("expectedKeyring")) throw invalid("Current wallet encryption is required");
+        const auto next = cleanProtection(body["keyring"]);
+        const auto expected = body["expectedKeyring"].isNull() ? std::string() : cleanProtection(body["expectedKeyring"]);
+        const auto locked = lockedField(body, "lockedPhrase");
+        const auto expectedPhrase = lockedField(body, "expectedLockedPhrase");
+        if (!validPasswordProof(walletId, wallet.address, body))
+            throw ApiError(drogon::k403Forbidden, "wallet_proof_required", "Unlock this wallet to change its password");
+        if (!(co_await wallets_.changeKeyring(walletId, userId, next, expected, locked, expectedPhrase)))
+            throw ApiError(drogon::k409Conflict, "wallet_password_changed", "The wallet password changed on another device. Try again with its current password.");
+        co_return wallet;
+    }
     const auto name = cleanName(body);
     const auto note = cleanNote(body);
     const auto wallet = co_await wallets_.rename(walletId, userId, name, note);
     if (!wallet)
         throw walletNotFound();
     co_return *wallet;
+}
+
+drogon::Task<Json::Value> WalletService::protection(int64_t walletId, int64_t userId)
+{
+    Json::Value reply;
+    const auto protection = co_await wallets_.protection(walletId, userId);
+    if (!protection) throw walletNotFound();
+    reply["lockedPhrase"] = protection->lockedPhrase;
+    auto keyring = protection->keyring;
+    reply["legacy"] = !keyring.has_value();
+    if (!keyring) keyring = co_await wallets_.keyring(userId);
+    if (!keyring) throw invalid("Wallet encryption is unavailable");
+    Json::CharReaderBuilder builder;
+    std::istringstream stream(keyring->kdf);
+    std::string errors;
+    if (!Json::parseFromStream(builder, stream, &reply["keyring"]["kdf"], &errors)) throw invalid("Wallet encryption is not valid");
+    reply["keyring"]["lockedKey"] = keyring->lockedKey;
+    co_return reply;
 }
 
 drogon::Task<Wallet> WalletService::setDeleted(int64_t walletId, int64_t userId, bool deleted)

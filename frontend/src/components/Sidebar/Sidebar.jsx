@@ -4,11 +4,11 @@ import styles from './Sidebar.module.css'
 import SearchIcon from '../Icons/SearchIcon'
 import CloseIcon from '../Icons/CloseIcon'
 import ConfirmDialog from '../ConfirmDialog/ConfirmDialog'
-import { AlertButtons, AlertsPage } from '../AppAlerts/AppAlerts'
+import { AlertsPage } from '../AppAlerts/AppAlerts'
 import ChatListItem from '../ChatListItem/ChatListItem'
 import ChatSelectionBar from '../ChatSelectionBar/ChatSelectionBar'
 import ChatListSkeleton from '../Skeleton/ChatListSkeleton'
-import BottomTabs, { MoreMenu } from '../BottomTabs/BottomTabs'
+import BottomTabs from '../BottomTabs/BottomTabs'
 import { readPlace, savePlace } from '../../utils/place'
 import RequestsIcon from '../Icons/RequestsIcon'
 import BackIcon from '../Icons/BackIcon'
@@ -64,11 +64,24 @@ function Sidebar({ user, onUserChange, onAccountGone, loading, syncStatus, onRet
     const searchRef = useRef(null)
     const wantSearch = useRef(false)
 
+    const [focusSeen, setFocusSeen] = useState(searchFocus)
+    const [tabSeen, setTabSeen] = useState(activeTab)
+    if (activeTab !== tabSeen) {
+        setTabSeen(activeTab)
+        setAlertsOpen(false)
+        setSearchOpen(false)
+    }
+    if (searchFocus !== focusSeen) {
+        setFocusSeen(searchFocus)
+        if (searchFocus) {
+            setActiveTab('chats')
+            setTabSeen('chats')
+            setSearchOpen(true)
+        }
+    }
+
     useEffect(() => {
-        if (!searchFocus) return
-        wantSearch.current = true
-        setActiveTab('chats')
-        setSearchOpen(true)
+        if (searchFocus) wantSearch.current = true
     }, [searchFocus])
 
     useEffect(() => {
@@ -76,11 +89,6 @@ function Sidebar({ user, onUserChange, onAccountGone, loading, syncStatus, onRet
         wantSearch.current = false
         searchRef.current.focus()
     })
-
-    useEffect(() => {
-        setAlertsOpen(false)
-        setSearchOpen(false)
-    }, [activeTab])
 
     useEffect(() => {
         savePlace(user.id, { tab: activeTab })
@@ -108,6 +116,7 @@ function Sidebar({ user, onUserChange, onAccountGone, loading, syncStatus, onRet
 
     useEffect(() => {
         const handlePopState = () => {
+            if (window.history.state?.section && window.history.state.section !== 'chat') return
             setRequestsOpen(Boolean(window.history.state?.requestsOpen))
             setFindKind(window.history.state?.findKind ?? null)
             setCreateKind(window.history.state?.createKind ?? null)
@@ -120,6 +129,7 @@ function Sidebar({ user, onUserChange, onAccountGone, loading, syncStatus, onRet
         const searching = searchOpen && activeTab === 'chats' && !requestsOpen
         if (!(requestsOpen || findKind || createKind || searching)) return
         const handleKeyDown = (e) => {
+            if (window.history.state?.section && window.history.state.section !== 'chat') return
             if (e.key !== 'Escape' || e.defaultPrevented) return
             if (selectedChatId && !inSidebar()) return
             e.preventDefault()
@@ -299,9 +309,7 @@ function Sidebar({ user, onUserChange, onAccountGone, loading, syncStatus, onRet
                                     <BackIcon />
                                 </button>
                             )}
-                            {pageHeader && <MoreMenu className={styles.mobileMore} />}
-                            <h1 key={title} className={inRequests ? `${styles.title} ${styles.titleSmall}` : pageHeader ? styles.centerTitle : styles.title}>{pageHeader && syncStatus && !retry ? syncStatus : title}</h1>
-                            {!inRequests && activeTab !== 'settings' && <AlertButtons onOpen={() => setAlertsOpen(true)} />}
+                            <h1 key={title} className={inRequests ? `${styles.title} ${styles.titleSmall}` : styles.title}>{pageHeader && syncStatus && !retry ? syncStatus : title}</h1>
                         </div>
                         {selectedChats.length > 0 && (
                             <ChatSelectionBar
@@ -329,34 +337,6 @@ function Sidebar({ user, onUserChange, onAccountGone, loading, syncStatus, onRet
                 )}
                 {findKind && <FindPanel kind={findKind} onStartChat={onStartChat} onOpenRoom={onOpenRoom} onOpenKey={onOpenKey} />}
                 {createKind && <RoomCreate kind={createKind} known={knownPeople} onCreated={finishCreate} />}
-                {false && (
-                    <div className={styles.list}>
-                        {searchResults.chats.length === 0 && searchResults.messages.length === 0 && <div className={styles.noResults}>No results</div>}
-                        {searchResults.chats.length > 0 && <div className={styles.sectionTitle}>Chats</div>}
-                        {searchResults.chats.map(({ chat, lastMessage }, index) => (
-                            <ChatListItem
-                                key={chat.id}
-                                chat={chat}
-                                index={index}
-                                lastMessage={lastMessage}
-                                active={chat.id === selectedChatId}
-                                query={search}
-                                onClick={() => onSelectChat(chat)}
-                            />
-                        ))}
-                        {searchResults.messages.length > 0 && <div className={styles.sectionTitle}>Messages</div>}
-                        {searchResults.messages.map(({ chat, message }, index) => (
-                            <ChatListItem
-                                key={`${chat.id}-${message.id}`}
-                                chat={chat}
-                                index={index}
-                                lastMessage={message}
-                                query={search}
-                                onClick={() => onOpenMessage(chat, message.id)}
-                            />
-                        ))}
-                    </div>
-                )}
                 {!covered && !fullSearch && pageHeader && retry && <div className={styles.syncError} role="status"><span>{syncStatus === 'Offline' ? 'Cannot reach the server.' : 'Could not update your chats.'}</span><button type="button" onClick={onRetry}>Retry</button></div>}
                 {!covered && !fullSearch && activeTab === 'chats' && !requestsOpen && (
                     <>

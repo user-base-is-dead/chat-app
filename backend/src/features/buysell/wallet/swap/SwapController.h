@@ -5,6 +5,7 @@
 #include <drogon/HttpController.h>
 
 #include "features/buysell/wallet/swap/BridgeService.h"
+#include "features/buysell/wallet/swap/RouteService.h"
 #include "features/buysell/wallet/swap/SwapService.h"
 #include "features/buysell/wallet/vault/WalletService.h"
 
@@ -25,5 +26,6 @@ class SwapController : public drogon::HttpController<SwapController>
     WalletService wallets_;
     SwapService swaps_;
     BridgeService bridges_;
+    RouteService routes_;
 };
 }

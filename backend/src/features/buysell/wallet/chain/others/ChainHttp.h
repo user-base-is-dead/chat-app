@@ -19,7 +19,7 @@ class ChainHttp
   public:
     drogon::Task<HttpReply> get(std::string base, std::string path);
     drogon::Task<HttpReply> post(std::string base, std::string path, std::string body, std::string type = "application/json");
-    drogon::Task<Json::Value> getJson(std::string base, std::string path);
+    drogon::Task<Json::Value> getJson(std::string base, std::string path, std::string apiKey = "");
     drogon::Task<Json::Value> postJson(std::string base, std::string path, Json::Value body);
 };
 

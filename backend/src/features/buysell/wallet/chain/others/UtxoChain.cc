@@ -1,8 +1,11 @@
 #include "features/buysell/wallet/chain/others/UtxoChain.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <map>
+#include <mutex>
 
 #include "features/buysell/wallet/chain/ChainClient.h"
 #include "features/buysell/wallet/chain/Encoding.h"
@@ -13,6 +16,45 @@ namespace
 {
 constexpr int64_t kGoneAfterMs = 48LL * 60 * 60 * 1000;
 constexpr Json::ArrayIndex kMaxCoins = 200;
+constexpr auto kRestFor = std::chrono::minutes(2);
+
+std::mutex restMutex;
+std::map<std::string, std::chrono::steady_clock::time_point> restUntil;
+
+bool resting(const std::string &host)
+{
+    std::lock_guard lock(restMutex);
+    const auto found = restUntil.find(host);
+    return found != restUntil.end() && found->second > std::chrono::steady_clock::now();
+}
+
+void rest(const std::string &host)
+{
+    std::lock_guard lock(restMutex);
+    restUntil[host] = std::chrono::steady_clock::now() + kRestFor;
+}
+
+void wake(const std::string &host)
+{
+    std::lock_guard lock(restMutex);
+    restUntil.erase(host);
+}
+
+std::vector<std::string> readyFirst(const std::vector<std::string> &hosts)
+{
+    std::vector<std::string> ordered;
+    for (const auto &host : hosts)
+    {
+        if (!resting(host))
+            ordered.push_back(host);
+    }
+    for (const auto &host : hosts)
+    {
+        if (resting(host))
+            ordered.push_back(host);
+    }
+    return ordered;
+}
 
 bool isBook(const Network &network)
 {
@@ -67,17 +109,43 @@ std::string otherSide(const std::vector<Side> &list, const std::string &address)
 
 drogon::Task<Json::Value> UtxoChain::balances(Network network, std::string address)
 {
-    const std::string path = "/address/" + address + (isBook(network) ? "?details=basic" : "");
-    const auto account = co_await http_.getJson(network.hosts.front(), path);
-    int64_t total = 0;
-    if (isBook(network))
-        total = numberOf(account["balance"]) + numberOf(account["unconfirmedBalance"]);
-    else
-        for (const char *part : {"chain_stats", "mempool_stats"})
-            total += numberOf(account[part]["funded_txo_sum"]) - numberOf(account[part]["spent_txo_sum"]);
-    Json::Value reply;
-    reply["coins"][network.native] = std::to_string(std::max<int64_t>(total, 0));
-    co_return reply;
+    for (const auto &host : readyFirst(network.hosts))
+    {
+        const bool book = host.find("blockbook") != std::string::npos;
+        const auto path = "/address/" + address + (book ? "?details=basic" : "");
+        try
+        {
+            const auto account = co_await http_.getJson(host, path);
+            int64_t total = 0;
+            if (!account.isObject())
+                continue;
+            if (book)
+            {
+                if (!account.isMember("balance"))
+                    continue;
+                total = numberOf(account["balance"]) + numberOf(account["unconfirmedBalance"]);
+            }
+            else
+            {
+                if (!account["chain_stats"].isObject() || !account["mempool_stats"].isObject() ||
+                    !account["chain_stats"].isMember("funded_txo_sum") || !account["chain_stats"].isMember("spent_txo_sum") ||
+                    !account["mempool_stats"].isMember("funded_txo_sum") || !account["mempool_stats"].isMember("spent_txo_sum"))
+                    continue;
+                for (const char *part : {"chain_stats", "mempool_stats"})
+                    total += numberOf(account[part]["funded_txo_sum"]) - numberOf(account[part]["spent_txo_sum"]);
+            }
+            wake(host);
+            Json::Value reply;
+            reply["coins"][network.native] = std::to_string(std::max<int64_t>(total, 0));
+            co_return reply;
+        }
+        catch (const ChainUnavailable &)
+        {
+            rest(host);
+            continue;
+        }
+    }
+    throw ChainUnavailable();
 }
 
 drogon::Task<Json::Value> UtxoChain::quote(Network network, OtherOrder order)

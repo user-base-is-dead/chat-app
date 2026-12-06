@@ -1,6 +1,8 @@
 #include "core/app/AppVersions.h"
 
 #include <algorithm>
+#include <chrono>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -16,6 +18,7 @@ namespace core::app
 namespace
 {
 constexpr double kRefreshSeconds = 10.0;
+constexpr auto kVersionInfoMaxAge = std::chrono::seconds(30);
 
 struct Rule
 {
@@ -26,71 +29,70 @@ struct Rule
 std::mutex mutex;
 std::unordered_map<std::string, Rule> rules;
 std::unordered_map<std::string, std::string> stamps;
+std::unordered_map<std::string, std::shared_ptr<const Json::Value>> versions;
+std::chrono::steady_clock::time_point refreshedAt;
 std::function<void(const std::string &)> listener;
 bool loaded = false;
 
 int parseVersion(const std::string &value)
 {
-    if (value.empty() || value.size() > 9 || !std::all_of(value.begin(), value.end(), ::isdigit))
+    if (value.empty() || value.size() > 9 ||
+        !std::all_of(value.begin(), value.end(), [](unsigned char digit) { return std::isdigit(digit); }))
         return -1;
     return std::stoi(value);
 }
 
-std::vector<int> parseList(const std::string &value)
+Json::Value parseJson(const std::string &text, Json::Value fallback)
 {
-    std::vector<int> list;
-    std::string current;
-    for (const char c : value)
-    {
-        if (std::isdigit(static_cast<unsigned char>(c)))
-            current += c;
-        else if (!current.empty())
-        {
-            list.push_back(std::stoi(current));
-            current.clear();
-        }
-    }
-    if (!current.empty())
-        list.push_back(std::stoi(current));
-    return list;
+    Json::Value value;
+    Json::CharReaderBuilder builder;
+    std::string errors;
+    std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
+    return reader->parse(text.data(), text.data() + text.size(), &value, &errors) ? value : fallback;
 }
 
-int latestGoodRelease(const std::string &rows)
+Json::Value releaseInfo(const drogon::orm::Row &row)
 {
-    size_t start = 0;
-    while (start < rows.size())
+    Json::Value body;
+    body["latest"] = Json::nullValue;
+    body["releases"] = Json::arrayValue;
+    const auto releases = parseJson(row["releases"].as<std::string>(), Json::arrayValue);
+    for (const auto &release : releases)
     {
-        auto end = rows.find('\n', start);
-        if (end == std::string::npos)
-            end = rows.size();
-        const auto line = rows.substr(start, end - start);
-        start = end + 1;
-        const auto space = line.find(' ');
-        if (space == std::string::npos)
+        if (!releaseFileMatches(release["downloadUrl"].asString(), release["versionCode"].asInt()))
             continue;
-        const auto code = parseVersion(line.substr(0, space));
-        if (code > 0 && releaseFileMatches(line.substr(space + 1), code))
-            return code;
+        if (body["latest"].isNull())
+            body["latest"] = release;
+        auto item = release;
+        item.removeMember("downloadUrl");
+        item.removeMember("playUrl");
+        body["releases"].append(std::move(item));
     }
-    return 0;
+    return body;
 }
 
 void refresh()
 {
+    const auto startedAt = std::chrono::steady_clock::now();
     database::client()->execSqlAsync(
-        "SELECT p.platform, p.min_version, p.blocked_versions::text AS blocked, p.flags::text AS flags, "
-        "COALESCE((SELECT string_agg(r.version_code || ' ' || r.download_url, E'\n' ORDER BY r.version_code DESC) "
-        "FROM (SELECT version_code, download_url FROM app_releases WHERE platform = p.platform "
-        "ORDER BY version_code DESC LIMIT 20) r), '') AS releases "
+        "SELECT p.platform, p.min_version, to_json(p.blocked_versions)::text AS blocked, p.flags::text AS flags, "
+        "COALESCE((SELECT json_agg(row_to_json(r) ORDER BY r.\"versionCode\" DESC) FROM ("
+        "SELECT version_code AS \"versionCode\", version_name AS \"versionName\", notes, download_url AS \"downloadUrl\", "
+        "play_url AS \"playUrl\", (extract(epoch FROM created_at) * 1000)::bigint AS \"createdAt\" "
+        "FROM app_releases WHERE platform = p.platform ORDER BY version_code DESC LIMIT 20"
+        ") r), '[]'::json)::text AS releases "
         "FROM app_platforms p",
-        [](const drogon::orm::Result &result) {
+        [startedAt](const drogon::orm::Result &result) {
             std::unordered_map<std::string, Rule> next;
             std::unordered_map<std::string, std::string> nextStamps;
+            std::unordered_map<std::string, std::shared_ptr<const Json::Value>> nextVersions;
             for (const auto &row : result)
             {
                 const auto platform = row["platform"].as<std::string>();
                 const auto blocked = row["blocked"].as<std::string>();
-                const auto latest = latestGoodRelease(row["releases"].as<std::string>());
+                const auto flags = row["flags"].as<std::string>();
+                auto body = releaseInfo(row);
+                const auto latest = body["latest"].isNull() ? 0 : body["latest"]["versionCode"].asInt();
                 auto minVersion = row["min_version"].as<int>();
                 if (platform == "android" && minVersion > latest)
                 {
@@ -98,14 +100,29 @@ void refresh()
                         LOG_WARN << "min_version " << minVersion << " is above the newest good android release " << latest;
                     minVersion = latest;
                 }
-                next[platform] = Rule{minVersion, parseList(blocked)};
-                nextStamps[platform] = std::to_string(minVersion) + "|" + blocked + "|" +
-                                       row["flags"].as<std::string>() + "|" + std::to_string(latest);
+                body["minVersion"] = minVersion;
+                body["blocked"] = Json::arrayValue;
+                body["flags"] = parseJson(flags, Json::objectValue);
+                Rule rule{minVersion, {}};
+                const auto blockedVersions = parseJson(blocked, Json::arrayValue);
+                for (const auto &code : blockedVersions)
+                {
+                    if (!code.isInt())
+                        continue;
+                    rule.blocked.push_back(code.asInt());
+                    body["blocked"].append(code);
+                }
+                next.emplace(platform, std::move(rule));
+                nextStamps.emplace(platform, std::to_string(minVersion) + "|" + blocked + "|" + flags + "|" +
+                                             std::to_string(latest));
+                nextVersions.emplace(platform, std::make_shared<const Json::Value>(std::move(body)));
             }
             std::vector<std::string> changed;
             std::function<void(const std::string &)> notify;
             {
                 std::lock_guard lock(mutex);
+                if (startedAt < refreshedAt)
+                    return;
                 if (loaded)
                     for (const auto &[platform, stamp] : nextStamps)
                     {
@@ -115,6 +132,8 @@ void refresh()
                     }
                 rules = std::move(next);
                 stamps = std::move(nextStamps);
+                versions = std::move(nextVersions);
+                refreshedAt = startedAt;
                 loaded = true;
                 notify = listener;
             }
@@ -153,64 +172,17 @@ bool allowed(const std::string &platform, const std::string &version)
     return code >= rule.minVersion && std::find(rule.blocked.begin(), rule.blocked.end(), code) == rule.blocked.end();
 }
 
-drogon::Task<Json::Value> versionInfo(std::string platform)
+std::optional<Json::Value> versionInfo(const std::string &platform)
 {
-    const auto db = database::client();
-    const auto rule = co_await db->execSqlCoro(
-        "SELECT min_version, blocked_versions::text AS blocked, flags::text AS flags FROM app_platforms WHERE platform = $1",
-        platform);
-    Json::Value body;
-    if (rule.empty())
-        co_return body;
-
-    body["minVersion"] = rule[0]["min_version"].as<int>();
-    body["blocked"] = Json::arrayValue;
-    for (const auto code : parseList(rule[0]["blocked"].as<std::string>()))
-        body["blocked"].append(code);
-
-    Json::Value flags;
-    Json::CharReaderBuilder builder;
-    std::string errors;
-    const auto text = rule[0]["flags"].as<std::string>();
-    std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
-    body["flags"] = reader->parse(text.data(), text.data() + text.size(), &flags, &errors) ? flags : Json::Value(Json::objectValue);
-
-    const auto history = co_await db->execSqlCoro(
-        "SELECT version_code, version_name, notes, download_url, play_url, "
-        "(extract(epoch FROM created_at) * 1000)::bigint AS created_at "
-        "FROM app_releases WHERE platform = $1 ORDER BY version_code DESC LIMIT 20",
-        platform);
-    body["releases"] = Json::arrayValue;
-    body["latest"] = Json::nullValue;
-    for (const auto &row : history)
+    std::shared_ptr<const Json::Value> version;
     {
-        if (!releaseFileMatches(row["download_url"].as<std::string>(), row["version_code"].as<int>()))
-            continue;
-        if (body["latest"].isNull())
-        {
-            Json::Value release;
-            release["versionCode"] = row["version_code"].as<int>();
-            release["versionName"] = row["version_name"].as<std::string>();
-            release["notes"] = row["notes"].as<std::string>();
-            release["downloadUrl"] = row["download_url"].as<std::string>();
-            release["playUrl"] = row["play_url"].as<std::string>();
-            release["createdAt"] = Json::Int64(row["created_at"].as<int64_t>());
-            body["latest"] = release;
-        }
-        Json::Value item;
-        item["versionCode"] = row["version_code"].as<int>();
-        item["versionName"] = row["version_name"].as<std::string>();
-        item["notes"] = row["notes"].as<std::string>();
-        item["createdAt"] = Json::Int64(row["created_at"].as<int64_t>());
-        body["releases"].append(item);
+        std::lock_guard lock(mutex);
+        if (!loaded || std::chrono::steady_clock::now() - refreshedAt >= kVersionInfoMaxAge)
+            return std::nullopt;
+        const auto it = versions.find(platform);
+        if (it != versions.end())
+            version = it->second;
     }
-    if (platform == "android")
-    {
-        const auto good = body["latest"].isNull() ? 0 : body["latest"]["versionCode"].asInt();
-        if (body["minVersion"].asInt() > good)
-            body["minVersion"] = good;
-    }
-
-    co_return body;
+    return version ? *version : Json::Value();
 }
 }

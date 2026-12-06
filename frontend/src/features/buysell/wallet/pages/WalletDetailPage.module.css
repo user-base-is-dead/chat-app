@@ -11,43 +11,98 @@
 .actions {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
+    gap: 8px;
 }
 
 .action {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
-    padding: 4px 0;
+    gap: 7px;
+    padding: 0;
     border: none;
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
 }
 
 .actionIcon {
-    width: 44px;
-    height: 44px;
+    width: 48px;
+    height: 48px;
     display: grid;
     place-items: center;
     border-radius: 50%;
     background: var(--surface);
-    color: var(--text);
+}
+
+.actionIcon svg {
+    width: 20px;
+    height: 20px;
+}
+
+.main .actionIcon {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.action:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 999px;
+}
+
+@container wallet-pane (min-width: 700px) {
+    .actions {
+        display: flex;
+    }
+
+    .action {
+        flex-direction: row;
+        height: 42px;
+        padding: 0 16px 0 12px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--panel);
+        font-size: 14px;
+    }
+
+    .action:hover {
+        background: var(--surface);
+    }
+
+    .actionIcon,
+    .main .actionIcon {
+        width: auto;
+        height: auto;
+        background: none;
+    }
+
+    .actionIcon svg {
+        width: 17px;
+        height: 17px;
+    }
+
+    .main,
+    .main:hover {
+        border-color: transparent;
+        background: var(--accent);
+        color: var(--on-accent);
+    }
 }
 
 .move,
 .group {
     display: flex;
     flex-direction: column;
-    padding: 6px;
+    padding: 0;
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
     background: var(--canvas);
+    overflow: hidden;
 }
 
 .move {
@@ -114,7 +169,7 @@
     background: var(--surface);
 }
 .row.danger > svg { background: var(--danger-soft); }
-.row + .row { border-top: 1px solid var(--border); }
+.row + .row { border-top: 1px solid var(--border); border-radius: 0; }
 
 .row:hover {
     background: var(--surface);
@@ -153,65 +208,67 @@
 }
 
 .overview {
-    width: min(100%, 760px);
+    width: min(100%, 960px);
     display: grid;
     align-content: start;
     align-items: start;
-    gap: 24px;
+    gap: 28px;
+    padding-bottom: 24px;
 }
 
-.summary, .assets {
+.summary,
+.assets {
     min-width: 0;
     display: grid;
-    gap: 16px;
+    gap: 12px;
 }
 
 .assets h2 {
     margin: 0;
-    font-size: 18px;
-    font-weight: 600;
-}
-
-@container wallet-pane (min-width: 740px) {
-    .actions { max-width: 520px; width: 100%; justify-self: center; }
-}
-.action { font-size: 14px; }
-.actionIcon { width: 52px; height: 52px; }
-.action:hover .actionIcon { background: var(--surface-strong); }
-.action:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 14px; }
-.assets h2 { font-size: 22px; }
-
-
-.turnOn {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    padding: 12px 14px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    background: var(--panel);
-    color: var(--text);
-    font: inherit;
-    font-size: 14.5px;
-    font-weight: 600;
-    text-align: left;
-    cursor: pointer;
-}
-
-.turnOn > span:nth-child(2) {
-    flex: 1;
-}
-
-.turnOnLogos {
-    display: flex;
-    padding-left: 8px;
-}
-
-.turnOnLogos img {
-    margin-left: -8px;
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
 }
 
 @media (max-width: 768px) {
-    .actions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 4px; }
+    .overview {
+        gap: 22px;
+    }
 }
+
+
+.assetHeader {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+}
+
+.assetStatus {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 34px;
+    align-items: center;
+    justify-self: end;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.assetStatus span[role="status"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assetRetry {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
+}
+
+.assetRetry svg { width: 16px; height: 16px; }

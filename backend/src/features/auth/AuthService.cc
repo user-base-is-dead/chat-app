@@ -26,12 +26,6 @@ std::string normalizeDisplayName(const std::string &displayName)
     return name;
 }
 
-void validatePassword(const std::string &password)
-{
-    if (password.size() < 6 || password.size() > 128)
-        throw ApiError(drogon::k400BadRequest, "invalid_password", "Password must be 6-128 characters");
-}
-
 std::string normalizePlatform(const std::string &platform)
 {
     if (platform.empty())
@@ -67,7 +61,7 @@ drogon::Task<users::User> AuthService::registerUser(std::string displayName, std
 {
     displayName = normalizeDisplayName(displayName);
     users::validateUsername(username);
-    validatePassword(password);
+    core::security::validatePassword(password);
 
     auto passwordHash = co_await core::security::hashPassword(password);
     auto user = co_await users_.create(core::id::next(), username, displayName, passwordHash);

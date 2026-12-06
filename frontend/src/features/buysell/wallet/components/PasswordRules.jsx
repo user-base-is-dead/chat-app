@@ -2,10 +2,10 @@ import styles from './PasswordRules.module.css'
 import CloseIcon from '../../../../components/Icons/CloseIcon'
 import TickIcon from '../../../../components/Icons/TickIcon'
 
-function PasswordRules({ rules, started }) {
+function PasswordRules({ rules, started, title = 'Your wallet password needs' }) {
     return (
         <div className={styles.box}>
-            <span className={styles.title}>Your wallet password needs</span>
+            <span className={styles.title}>{title}</span>
             <ul className={styles.list}>
                 {rules.map((rule) => (
                     <li key={rule.id} className={rule.met ? styles.met : started ? styles.missing : styles.rule}>

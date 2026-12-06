@@ -1,10 +1,11 @@
 import { decodeFunctionData, encodeFunctionData, erc20Abi, getAddress, keccak256, parseAbi, toHex } from 'viem'
 import { mnemonicToAccount } from 'viem/accounts'
-import { askSwap, getTransfer, sendTransfer } from '../api/wallets'
+import { askSwap, sendTransfer } from '../api/wallets'
 import { shortAmount } from './amounts'
 import { coinOf } from './coins'
 import { networkOf } from './networks'
-import { submit } from './submission'
+import { outcomeOf, pendingSubmission, submit, Unconfirmed } from './submission'
+import { nativeShort } from './transfer'
 
 const ROUTER = '0x6131B5fae19EA4f9D964eAc0408E4408b66337b5'
 const NATIVE = '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE'
@@ -83,31 +84,36 @@ export async function previewFees({ wallet, network, coins, permissions, call, g
     const { extraFee = 0n } = networkOf(network.chainId)
     const action = permissions.length > 0 ? withRoom(gasLimit * first.gasPrice + extraFee) : withRoom(first.fee)
     const total = permission * BigInt(permissions.length) + action
+    const fees = { permission, count: permissions.length, action, total }
     if ((coins?.[network.native] ?? 0n) < total + value) {
-        throw new Error(`Not enough ${network.native} for the network fee. Keep at least ${shortAmount(total, coinOf(network.chainId, network.native).decimals)} ${network.native} for it.`)
+        const error = nativeShort(`Not enough ${network.native} for the network fee. Keep at least ${shortAmount(total, coinOf(network.chainId, network.native).decimals)} ${network.native} for it.`, network, total)
+        error.fees = fees
+        throw error
     }
-    return { permission, count: permissions.length, action, total }
+    return fees
 }
 
-export async function signAndSend({ wallet, network, account, call, coins, record, limit }) {
+export async function signAndSend({ wallet, network, account, call, coins, record, limit, ensureActive }) {
     const { fee, transaction } = await feeFor(wallet, network, call)
     if (fee > limit) throw new Error('The network fee went up. Check the fee again.')
     if (coins[network.native] < call.value + fee) throw new Error(`Not enough ${network.native} for the network fee`)
+    ensureActive()
     const rawTransaction = await account.signTransaction(transaction)
     const hash = keccak256(rawTransaction)
     const payload = { rawTransaction, hash, chainId: network.chainId, recipient: call.to, networkFee: fee.toString(), nonce: transaction.nonce, ...record }
-    await submit({ walletId: wallet.id, hash, type: record.type, send: () => sendTransfer(wallet.id, payload) })
+    await submit({ walletId: wallet.id, hash, type: record.type, ensureActive, send: () => sendTransfer(wallet.id, payload) })
     return hash
 }
 
-async function waitFor(wallet, hash) {
+async function waitFor(wallet, hash, ensureActive) {
     for (let round = 0; round < WAIT_ROUNDS; round += 1) {
         await new Promise((resolve) => setTimeout(resolve, WAIT_EVERY))
-        const status = await getTransfer(wallet.id, hash).then(({ item }) => item?.status, () => null)
+        ensureActive()
+        const status = await outcomeOf({ walletId: wallet.id, hash }).catch(() => null)
         if (status === 'done') return
         if (status === 'failed') throw new Error('The network refused the permission step')
     }
-    throw new Error('The permission step is taking too long. Check History before trying again.')
+    throw new Unconfirmed(pendingSubmission(wallet.id) ?? { walletId: wallet.id, hash, type: 'approve' })
 }
 
 export async function allowAmount({ contract, symbol, spender, amount, allowance, record, limit, onStep, ...shared }) {
@@ -115,7 +121,8 @@ export async function allowAmount({ contract, symbol, spender, amount, allowance
     for (const call of calls) {
         onStep('Giving permission for this amount…')
         const hash = await signAndSend({ ...shared, call, limit, record: { ...record, type: 'approve', amount: '0', toAmount: '0' } })
-        await waitFor(shared.wallet, hash)
+        onStep('Waiting for permission confirmation…')
+        await waitFor(shared.wallet, hash, shared.ensureActive)
     }
     return calls.length > 0
 }
@@ -135,14 +142,14 @@ export async function previewSwap({ wallet, network, coins, from, to, amount, qu
     return previewFees({ wallet, network, coins, permissions, call, gasLimit: guess > SMALLEST_SWAP_GAS ? guess : SMALLEST_SWAP_GAS, value: contract ? 0n : amount })
 }
 
-export async function runSwap({ wallet, network, coins, from, to, amount, quote, slippage, fees, phrase, onStep }) {
+export async function runSwap({ wallet, network, coins, from, to, amount, quote, slippage, fees, phrase, onStep, ensureActive }) {
     const account = mnemonicToAccount(phrase)
     if (account.address !== getAddress(wallet.address)) throw new Error('This wallet does not match its address')
     const coin = coinOf(network.chainId, from)
     const least = leastOut(quote.amountOut, slippage)
     const record = { asset: from, toAsset: to }
 
-    const asked = coin.contract ? await allowAmount({ wallet, network, account, coins, contract: getAddress(coin.contract), symbol: from, spender: ROUTER, amount, allowance: quote.allowance, record, limit: fees.permission, onStep }) : false
+    const asked = coin.contract ? await allowAmount({ wallet, network, account, coins, contract: getAddress(coin.contract), symbol: from, spender: ROUTER, amount, allowance: quote.allowance, record, limit: fees.permission, onStep, ensureActive }) : false
 
     onStep('Swapping…')
     let summary = quote.summary
@@ -152,5 +159,5 @@ export async function runSwap({ wallet, network, coins, from, to, amount, quote,
         summary = fresh.summary
     }
     const { call, amountOut } = await buildSwap({ wallet, network, from, to, amount, summary, slippage, least })
-    await signAndSend({ wallet, network, account, coins, call, limit: fees.action, record: { ...record, type: 'swap', amount: amount.toString(), toAmount: amountOut } })
+    await signAndSend({ wallet, network, account, coins, call, limit: fees.action, ensureActive, record: { ...record, type: 'swap', amount: amount.toString(), toAmount: amountOut } })
 }

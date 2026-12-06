@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 
 enum class AuthMode { Login, Register }
 
-private const val MIN_PASSWORD = 6
+private const val MIN_PASSWORD = 8
 
 class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val auth = (application as CiventhApp).auth
@@ -59,7 +59,12 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     confirmPassword = ""
                     notice = "Account created. Please log in."
                 } else {
-                    onLogin(auth.login(username.trim(), password))
+                    val user = auth.login(username.trim(), password)
+                    displayName = ""
+                    username = ""
+                    password = ""
+                    confirmPassword = ""
+                    onLogin(user)
                 }
             } catch (failure: ApiError) {
                 error = failure.message
@@ -73,7 +78,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         if (username.isBlank() || password.isEmpty()) return "Please fill all fields"
         if (mode == AuthMode.Login) return null
         if (displayName.isBlank()) return "Please fill all fields"
-        if (password.length < MIN_PASSWORD) return "Password must be at least 6 characters"
+        if (password.length < MIN_PASSWORD) return "Password must be at least 8 characters"
         if (password != confirmPassword) return "Passwords do not match"
         return null
     }

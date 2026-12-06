@@ -1,0 +1,14 @@
+.scroll {
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--scrollbar) 60%, transparent) transparent;
+}
+
+@supports selector(::-webkit-scrollbar) {
+    .scroll { scrollbar-width: auto; scrollbar-color: auto; }
+    .scroll::-webkit-scrollbar { width: 4px; height: 4px; }
+    .scroll::-webkit-scrollbar-track { background: transparent; }
+    .scroll::-webkit-scrollbar-thumb { border-radius: 999px; background: color-mix(in srgb, var(--scrollbar) 60%, transparent); }
+    .scroll::-webkit-scrollbar-button { display: none; }
+}

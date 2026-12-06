@@ -16,3 +16,7 @@ google-services.json
 backend/config/fcm-key.json
 backend/releases/
 backend/relayer/data/
+backend/config/secret.txt
+backend/config/db-password.txt
+backend/config/config.runtime.json
+database/backup/

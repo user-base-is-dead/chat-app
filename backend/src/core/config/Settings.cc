@@ -12,6 +12,12 @@ namespace
 Settings current;
 }
 
+std::string configFile()
+{
+    const char *file = std::getenv("CIVENTH_CONFIG");
+    return file ? file : "config/config.json";
+}
+
 void load()
 {
     const auto &custom = drogon::app().getCustomConfig();
@@ -32,6 +38,11 @@ void load()
     current.walletNetwork = envNetwork ? envNetwork : custom.get("wallet_network", "testnet").asString();
     if (current.walletNetwork != "testnet" && current.walletNetwork != "mainnet")
         throw std::runtime_error("wallet_network must be testnet or mainnet");
+
+    for (const auto &chain : custom["wallet_chains"])
+        current.walletChains.push_back(chain.asInt());
+    current.walletGasless = custom.get("wallet_gasless", true).asBool();
+    current.walletLocalOnly = custom.get("wallet_local_only", false).asBool();
 
     const char *envRpc = std::getenv("CIVENTH_WALLET_RPC");
     current.walletRpc = envRpc ? envRpc : custom.get("wallet_rpc", "").asString();

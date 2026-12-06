@@ -23,6 +23,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private val auth = (application as CiventhApp).auth
     private val current = MutableStateFlow<SessionState>(SessionState.Loading)
     val state: StateFlow<SessionState> = current
+    private var loggingOut = false
 
     init {
         restore()
@@ -57,12 +58,17 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun logout() {
+        if (loggingOut) return
+        loggingOut = true
         MessageAlerts.stop(getApplication())
         SearchHistory.clear(getApplication())
-        current.value = SessionState.Loading
         viewModelScope.launch {
-            auth.logout()
-            current.value = SessionState.LoggedOut
+            try {
+                auth.logout()
+                current.value = SessionState.LoggedOut
+            } finally {
+                loggingOut = false
+            }
         }
     }
 }

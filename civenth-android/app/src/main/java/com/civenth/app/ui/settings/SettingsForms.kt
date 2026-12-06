@@ -68,7 +68,7 @@ private const val BIO_LIMIT = 140
 private const val NAME_LIMIT = 64
 private const val USERNAME_LIMIT = 32
 private const val PASSWORD_LIMIT = 128
-private const val MIN_PASSWORD = 6
+private const val MIN_PASSWORD = 8
 private const val COPIED_FOR = 1_500L
 private val usernamePattern = Regex("^[A-Za-z0-9_]{3,32}$")
 
@@ -312,7 +312,7 @@ fun PasswordSettings(onBack: () -> Unit) {
         FormButton("Change password", busy = saving) {
             when {
                 current.isEmpty() || next.isEmpty() -> error = "Fill in all fields"
-                next.length < MIN_PASSWORD -> error = "New password must be at least 6 characters"
+                next.length < MIN_PASSWORD -> error = "New password must be at least 8 characters"
                 next != confirm -> error = "Passwords do not match"
                 else -> {
                     error = null

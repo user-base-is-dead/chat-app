@@ -24,4 +24,17 @@ $MigrationsDir = Join-Path (Split-Path $PSScriptRoot -Parent) 'backend/migration
 $DbHost = '127.0.0.1'
 $DbPort = 5433
 $DbUser = 'civenth'
-$DbName = 'civenth_chat'
+$DbName = if ($env:CIVENTH_DB) { $env:CIVENTH_DB } else { 'civenth' }
+$DbPasswordFile = Join-Path (Split-Path $PSScriptRoot -Parent) 'backend/config/db-password.txt'
+
+function Read-DbPassword {
+    if (-not (Test-Path $DbPasswordFile)) {
+        $bytes = New-Object byte[] 32
+        [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+        $text = ($bytes | ForEach-Object { $_.ToString('x2') }) -join ''
+        [IO.File]::WriteAllText($DbPasswordFile, $text)
+    }
+    [IO.File]::ReadAllText($DbPasswordFile).Trim()
+}
+
+$env:PGPASSWORD = Read-DbPassword

@@ -11,6 +11,15 @@ import com.civenth.app.ui.theme.BubbleBorder
 import com.civenth.app.ui.theme.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -62,6 +71,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -133,9 +146,10 @@ private enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
 
 private enum class Pane(val order: Int) { Chats(0), Requests(0), Find(0), Create(0), Groups(1), Channels(2), Settings(3) }
 
-private val DockSpace = 96.dp
+private val DockSpace = 80.dp
 private val FindButtonSpace = 72.dp
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
     user: User,
@@ -146,6 +160,9 @@ fun MainScreen(
 ) {
     val model: ChatsViewModel = viewModel(key = "chats-${user.id}")
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
+    var refreshingChat by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var tab by rememberSaveable { mutableStateOf(Tab.Chats) }
     var requestsOpen by rememberSaveable { mutableStateOf(false) }
@@ -242,19 +259,44 @@ fun MainScreen(
         if (requestsOpen && tab == Tab.Chats) requestsOpen = false else tab = Tab.Chats
     }
 
+    val backdrop = rememberGraphicsLayer()
+    var backdropOrigin by remember { mutableStateOf(Offset.Zero) }
+    val canvasBrush = Brush.verticalGradient(0f to CanvasTop, 0.4f to Canvas, 1f to Canvas)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(0f to CanvasTop, 0.4f to Canvas, 1f to Canvas))
-            .statusBarsPadding()
+            .background(canvasBrush)
             .graphicsLayer {
                 translationX = -size.width * 0.18f * covered
                 alpha = 1f - 0.3f * covered
             }
             .then(if (model.room != null) Modifier.clearAndSetSemantics {} else Modifier),
     ) {
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                if (!refreshing) {
+                    refreshing = true
+                    scope.launch {
+                        try { model.pullRefresh() }
+                        finally { refreshing = false }
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         AnimatedContent(
             targetState = pane,
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { backdropOrigin = it.positionInRoot() }
+                .drawWithContent {
+                    backdrop.record {
+                        drawRect(canvasBrush)
+                        this@drawWithContent.drawContent()
+                    }
+                    drawLayer(backdrop)
+                },
             transitionSpec = {
                 val deeper = targetState == Pane.Requests || targetState == Pane.Find || targetState == Pane.Create
                 val shallower = initialState == Pane.Requests || initialState == Pane.Find || initialState == Pane.Create
@@ -353,6 +395,8 @@ fun MainScreen(
                 )
             }
         }
+        }
+        FrostedNavigation(backdrop, { backdropOrigin }, Modifier.align(Alignment.BottomCenter))
         AnimatedVisibility(
             visible = (pane == Pane.Chats && !model.searchOpen) || pane == Pane.Groups || pane == Pane.Channels,
             enter = scaleIn(bouncySpring()) + fadeIn(),
@@ -370,7 +414,7 @@ fun MainScreen(
             exit = slideOutVertically(softSpring(IntOffset.VisibilityThreshold)) { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            Dock(active = tab, onChange = { tab = it })
+            Dock(active = tab, onChange = { tab = it }, backdrop = backdrop, backdropOrigin = { backdropOrigin })
         }
     }
 
@@ -428,6 +472,19 @@ fun MainScreen(
         if (room != null && opened != null) shown = room to opened
         val (shownRoom, shownChat) = shown
         if (shownRoom != null && shownChat != null) {
+            PullToRefreshBox(
+                isRefreshing = refreshingChat,
+                onRefresh = {
+                    if (!refreshingChat) {
+                        refreshingChat = true
+                        scope.launch {
+                            try { shownRoom.pullRefresh() }
+                            finally { refreshingChat = false }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            ) {
             ChatScreen(
                 room = shownRoom,
                 chat = shownChat,
@@ -457,6 +514,7 @@ fun MainScreen(
                     loadChannels = model::loadChannels,
                 ),
             )
+            }
         }
     }
 }
@@ -525,22 +583,57 @@ private fun FindButton(onChoose: (FindKind) -> Unit, onCreate: (String) -> Unit,
     }
 }
 
-private val DockHeight = 56.dp
-private val DockIconHeight = 30.dp
+@Composable
+internal fun FrostedNavigation(backdrop: GraphicsLayer, backdropOrigin: () -> Offset, modifier: Modifier = Modifier) {
+    val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    if (inset <= 0.dp) return
+    val frosted = rememberGraphicsLayer()
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val blur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    Box(modifier
+        .fillMaxWidth()
+        .height(inset)
+        .clip(RoundedCornerShape(0.dp))
+        .onGloballyPositioned { origin = it.positionInRoot() }
+        .drawBehind {
+            val offset = origin - backdropOrigin()
+            if (blur) {
+                val radius = 18.dp.toPx()
+                frosted.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                frosted.record { translate(-offset.x, -offset.y) { drawLayer(backdrop) } }
+                drawLayer(frosted)
+            }
+            drawRect(Dock.copy(alpha = if (blur) 0.62f else 0.94f))
+        })
+}
+
+private val DockHeight = 46.dp
+private val DockIconHeight = 22.dp
 private val DockPillInset = 2.dp
 
 @Composable
-private fun Dock(active: Tab, onChange: (Tab) -> Unit, modifier: Modifier = Modifier) {
+private fun Dock(active: Tab, onChange: (Tab) -> Unit, backdrop: GraphicsLayer, backdropOrigin: () -> Offset, modifier: Modifier = Modifier) {
+    val frosted = rememberGraphicsLayer()
+    var dockOrigin by remember { mutableStateOf(Offset.Zero) }
+    val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-            .shadow(14.dp, RoundedCornerShape(30.dp), ambientColor = SoftShadow, spotColor = SoftShadow)
-            .clip(RoundedCornerShape(30.dp))
-            .background(Dock)
-            .border(1.dp, BubbleBorder, RoundedCornerShape(30.dp))
-            .padding(6.dp),
+            .shadow(14.dp, RoundedCornerShape(26.dp), ambientColor = SoftShadow, spotColor = SoftShadow)
+            .clip(RoundedCornerShape(26.dp))
+            .onGloballyPositioned { dockOrigin = it.positionInRoot() }
+            .drawBehind {
+                val shift = dockOrigin - backdropOrigin()
+                val radius = 22.dp.toPx()
+                if (blurs) frosted.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                frosted.record { translate(-shift.x, -shift.y) { drawLayer(backdrop) } }
+                drawLayer(frosted)
+            }
+            .background(Dock.copy(alpha = if (blurs) 0.6f else 0.94f))
+            .border(1.dp, BubbleBorder, RoundedCornerShape(26.dp))
+            .padding(4.dp),
     ) {
         val itemWidth = maxWidth / Tab.entries.size
         val pillWidth = itemWidth * 0.82f
@@ -569,11 +662,11 @@ private fun Dock(active: Tab, onChange: (Tab) -> Unit, modifier: Modifier = Modi
                 )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterVertically),
                     modifier = Modifier
                         .weight(1f)
                         .height(DockHeight)
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -585,7 +678,7 @@ private fun Dock(active: Tab, onChange: (Tab) -> Unit, modifier: Modifier = Modi
                             painter = painterResource(item.icon),
                             contentDescription = null,
                             tint = tint,
-                            modifier = Modifier.graphicsLayer {
+                            modifier = Modifier.size(21.dp).graphicsLayer {
                                 val scale = 1f + 0.08f * lift
                                 scaleX = scale
                                 scaleY = scale
@@ -595,7 +688,8 @@ private fun Dock(active: Tab, onChange: (Tab) -> Unit, modifier: Modifier = Modi
                     Text(
                         text = item.label,
                         color = tint,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
                         fontWeight = FontWeight.Medium,
                     )
                 }

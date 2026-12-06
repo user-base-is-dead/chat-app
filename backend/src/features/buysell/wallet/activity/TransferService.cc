@@ -6,6 +6,7 @@
 #include <optional>
 
 #include <drogon/drogon.h>
+#include <trantor/utils/crypto/sha3.h>
 
 #include "core/http/ApiError.h"
 #include "core/id/Snowflake.h"
@@ -15,7 +16,7 @@
 #include "features/buysell/wallet/chain/Network.h"
 #include "features/buysell/wallet/chain/others/AddressCode.h"
 #include "features/buysell/wallet/chain/others/OtherChain.h"
-#include "features/buysell/wallet/swap/BridgeService.h"
+#include "features/buysell/wallet/swap/RouteService.h"
 
 namespace features::buysell::wallet
 {
@@ -28,7 +29,7 @@ constexpr int kListLimit = 50;
 constexpr int kOpenLimit = 50;
 constexpr size_t kMaxRaw = 40000;
 constexpr size_t kMaxOtherRaw = 60000;
-constexpr size_t kMaxMemo = 100;
+constexpr size_t kMaxMemo = 200;
 constexpr int64_t kOtherEveryMs = 8000;
 
 std::mutex askedMutex;
@@ -64,7 +65,7 @@ drogon::Task<> follow(Transfer transfer)
 {
     try
     {
-        auto next = co_await BridgeService().progress(transfer);
+        auto next = co_await RouteService().progress(transfer);
         if (next.status == transfer.toStatus || next.status == "pending")
             co_return;
         if (!isOtherHash(next.hash))
@@ -128,6 +129,25 @@ Json::Value movementJson(const Movement &movement)
     return json;
 }
 
+Json::Value outsideSwapJson(const OutsideSwap &swap)
+{
+    Json::Value json;
+    json["id"] = std::to_string(swap.id);
+    json["chainId"] = swap.chainId;
+    json["direction"] = "out";
+    json["hash"] = swap.hash;
+    json["asset"] = swap.asset;
+    json["amount"] = swap.amount;
+    json["type"] = "swap";
+    json["outside"] = true;
+    json["toAsset"] = swap.toAsset;
+    json["toAmount"] = swap.toAmount;
+    json["toChainId"] = swap.chainId;
+    json["status"] = "done";
+    json["createdAt"] = static_cast<Json::Int64>(swap.createdAt);
+    return json;
+}
+
 bool isExactKind(const std::string &kind)
 {
     return kind == "utxo" || kind == "ripple" || kind == "cosmos" || kind == "algorand";
@@ -143,7 +163,7 @@ ApiError unknownOutcome()
 bool refusedForSure(const std::string &error)
 {
     const auto text = lowerText(error);
-    for (const char *part : {"insufficient funds", "underpriced", "intrinsic gas", "gas limit", "nonce too low", "nonce too high", "invalid sender",
+    for (const char *part : {"insufficient funds", "intrinsic gas", "gas limit", "invalid sender",
                              "fee cap less than", "less than block base fee", "exceeds the configured cap", "invalid chain", "oversized data"})
     {
         if (contains(text, part))
@@ -152,11 +172,23 @@ bool refusedForSure(const std::string &error)
     return false;
 }
 
+std::string evmTransactionHash(const std::string &raw)
+{
+    const auto bytes = drogon::utils::hexToBinaryString(raw.data() + 2, raw.size() - 2);
+    sha3_ctx_t context;
+    trantor_sha3_init(&context, 32);
+    trantor_sha3_update(&context, bytes.data(), bytes.size());
+    context.st.b[context.pt] ^= 0x01;
+    context.st.b[context.rsiz - 1] ^= 0x80;
+    trantor_sha3_keccakf(context.st.q);
+    return "0x" + drogon::utils::binaryStringToHex(context.st.b, 32, true);
+}
+
 std::optional<std::string> paidFee(const Json::Value &receipt)
 {
     const auto gas = hexToUnits(receipt["gasUsed"].asString());
     const auto price = hexToUnits(receipt["effectiveGasPrice"].asString());
-    if (!gas || !price || *gas == 0 || *price == 0)
+    if (!gas || !price || *gas == 0)
         return std::nullopt;
     auto fee = *gas * *price;
     if (receipt["l1Fee"].isString())
@@ -167,6 +199,87 @@ std::optional<std::string> paidFee(const Json::Value &receipt)
         fee += *extra;
     }
     return unitsToText(fee);
+}
+
+drogon::Task<> includeReportFees(ChainClient &chain, const Wallet &wallet, Json::Value &items)
+{
+    std::map<int, std::map<std::string, std::vector<Json::ArrayIndex>>> groups;
+    for (Json::ArrayIndex i = 0; i < items.size(); ++i)
+    {
+        const auto &item = items[i];
+        if (item.isMember("networkFee"))
+            continue;
+        const int chainId = item["chainId"].asInt();
+        const auto *network = findNetwork(chainId);
+        const auto hash = lowerText(item["hash"].asString());
+        if (network && network->kind == "evm" && isHexText(hash, 66, 66))
+        {
+            items[i]["reportFeeUnavailable"] = true;
+            groups[chainId][hash].push_back(i);
+        }
+    }
+    const auto owner = lowerText(wallet.address);
+    for (const auto &[chainId, hashes] : groups)
+    {
+        const auto *network = findNetwork(chainId);
+        auto endpoint = *network;
+        for (const auto &host : chainHosts(*network))
+        {
+            std::vector<std::string> requested;
+            std::vector<ChainCall> calls;
+            for (const auto &[hash, indices] : hashes)
+            {
+                if (!items[indices.front()].isMember("reportFeeUnavailable"))
+                    continue;
+                Json::Value params(Json::arrayValue);
+                params.append(hash);
+                requested.push_back(hash);
+                calls.push_back({"eth_getTransactionReceipt", std::move(params)});
+            }
+            if (calls.empty())
+                break;
+            endpoint.hosts = {host};
+
+            std::vector<ChainResult> results;
+            try
+            {
+                results = co_await chain.callAll(endpoint, std::move(calls));
+            }
+            catch (const ChainUnavailable &)
+            {
+                continue;
+            }
+
+            for (size_t i = 0; i < requested.size(); ++i)
+            {
+                const auto &hash = requested[i];
+                const auto &result = results[i];
+                const auto &receipt = result.value;
+                if (!result.error.empty() || !receipt.isObject() || lowerText(receipt["transactionHash"].asString()) != hash)
+                    continue;
+                const auto payer = lowerText(receipt["from"].asString());
+                if (!isAddress(payer))
+                    continue;
+                const auto paid = payer == owner ? paidFee(receipt) : std::nullopt;
+                if (payer == owner && !paid)
+                    continue;
+                for (const auto index : hashes.at(hash))
+                {
+                    auto &item = items[index];
+                    item.removeMember("reportFeeUnavailable");
+                    if (paid)
+                    {
+                        item["networkFee"] = *paid;
+                        item["feeAsset"] = network->native;
+                        item["feeExact"] = true;
+                        item["reportFeeFromReceipt"] = true;
+                    }
+                    else
+                        item["reportFeePaidByOther"] = true;
+                }
+            }
+        }
+    }
 }
 
 std::string receiptStatus(const Json::Value &receipt, const Transfer &transfer)
@@ -199,6 +312,7 @@ Json::Value toJson(const Transfer &transfer)
     json["toChainId"] = transfer.toChainId;
     json["toStatus"] = transfer.toStatus;
     json["toHash"] = transfer.toHash;
+    json["route"] = transfer.route;
     const auto *network = findNetwork(transfer.chainId);
     json["feeExact"] = transfer.feeExact || (transfer.status == "done" && network && isExactKind(network->kind));
     json["status"] = transfer.status;
@@ -236,14 +350,15 @@ drogon::Task<Transfer> TransferService::send(Wallet wallet, Json::Value body)
         if (!findCoin(transfer.chainId, transfer.toAsset) || !isAmount(transfer.toAmount))
             throw ApiError(drogon::k400BadRequest, "invalid_transfer", "This swap is not valid");
     }
-    if (!other && type == "bridge")
+    if (type == "bridge")
     {
         transfer.type = type;
-        transfer.toAsset = transfer.asset;
+        transfer.route = body.get("route", "").asString();
+        transfer.toAsset = body.get("toAsset", "").asString();
         transfer.toAmount = body.get("toAmount", "0").asString();
         transfer.toChainId = body["toChainId"].isInt() ? body["toChainId"].asInt() : 0;
         transfer.toStatus = "pending";
-        if (transfer.asset != "USDT" || !canBridge(transfer.chainId, transfer.toChainId) || !isAmount(transfer.toAmount))
+        if (!canRoute(transfer.route, transfer.chainId, transfer.asset, transfer.toChainId, transfer.toAsset) || !isAmount(transfer.toAmount))
             throw ApiError(drogon::k400BadRequest, "invalid_transfer", "This swap is not valid");
     }
     transfer.memo = other ? body.get("memo", "").asString() : "";
@@ -251,8 +366,8 @@ drogon::Task<Transfer> TransferService::send(Wallet wallet, Json::Value body)
                   !isCoinAddress(transfer.chainId, transfer.recipient) || !isAmount(transfer.amount) ||
                   !isAmount(transfer.networkFee) || transfer.nonce < 0 || transfer.memo.size() > kMaxMemo))
         throw ApiError(drogon::k400BadRequest, "invalid_transfer", "This transfer is not valid");
-    if (!other && (!isHexText(raw, 20, kMaxRaw) || !isHexText(transfer.hash, 66, 66) || !isAddress(transfer.recipient) ||
-        !isAmount(transfer.amount) || !isAmount(transfer.networkFee) || transfer.nonce < 0))
+    if (!other && (!isHexText(raw, 20, kMaxRaw) || raw.size() % 2 != 0 || !isHexText(transfer.hash, 66, 66) || !isAddress(transfer.recipient) ||
+        !isAmount(transfer.amount) || !isAmount(transfer.networkFee) || transfer.nonce < 0 || evmTransactionHash(raw) != transfer.hash))
         throw ApiError(drogon::k400BadRequest, "invalid_transfer", "This transfer is not valid");
 
     const bool added = co_await transfers_.add(wallet.id, transfer);
@@ -284,8 +399,10 @@ drogon::Task<Transfer> TransferService::send(Wallet wallet, Json::Value body)
     {
         throw unknownOutcome();
     }
-    if (result.error.empty() || contains(result.error, "already known"))
+    if ((result.value.isString() && lowerText(result.value.asString()) == transfer.hash) || contains(lowerText(result.error), "already known"))
         co_return transfer;
+    if (result.error.empty())
+        throw unknownOutcome();
     const auto refused = co_await refusal(*network, transfer.hash, result.error);
     if (refused.empty())
         co_return transfer;
@@ -320,14 +437,12 @@ drogon::Task<std::string> TransferService::refusal(Network network, std::string 
     {
         throw unknownOutcome();
     }
-    if (found.value.isObject())
+    if (found.value.isObject() && lowerText(found.value["hash"].asString()) == hash)
         co_return "";
     if (!found.error.empty() || !refusedForSure(error))
         throw unknownOutcome();
     if (contains(lowerText(error), "insufficient funds"))
         co_return "Not enough balance for this transfer and its network fee";
-    if (contains(lowerText(error), "nonce too low"))
-        co_return "Another transfer was sent first. Check this transfer again.";
     co_return "The network rejected this transfer";
 }
 
@@ -352,7 +467,7 @@ drogon::Task<Json::Value> TransferService::one(Wallet wallet, std::string hash)
         {
             const auto known = co_await chain_.call(network, ChainCall{"eth_getTransactionByHash", oneParam(transfer.hash)});
             if (known.error.empty())
-                reply["seen"] = known.value.isObject() ? "yes" : "no";
+                reply["seen"] = known.value.isObject() && lowerText(known.value["hash"].asString()) == transfer.hash ? "yes" : "unknown";
         }
         catch (const ChainUnavailable &)
         {
@@ -382,8 +497,13 @@ drogon::Task<Json::Value> TransferService::activity(Wallet wallet, HistoryFilter
     syncOthers(wallet);
     std::vector<Transfer> transfers;
     if (filter.direction != "in")
-        transfers = co_await transfers_.list(wallet.id, filter, kListLimit);
-    const auto movements = co_await movements_.listOwn(wallet.id, filter, kListLimit);
+        transfers = co_await transfers_.list(wallet.id, filter, kListLimit + 1);
+    std::vector<Movement> movements;
+    std::vector<OutsideSwap> outside;
+    if (!filter.swapsOnly)
+        movements = co_await movements_.listOwn(wallet.id, filter, kListLimit + 1);
+    else if (filter.direction != "in")
+        outside = co_await movements_.outsideSwaps(wallet.id, filter, kListLimit + 1);
     const auto changes = co_await movements_.lastDay(wallet.id);
 
     std::vector<Json::Value> items;
@@ -391,12 +511,17 @@ drogon::Task<Json::Value> TransferService::activity(Wallet wallet, HistoryFilter
         items.push_back(toJson(transfer));
     for (const auto &movement : movements)
         items.push_back(movementJson(movement));
+    for (const auto &swap : outside)
+        items.push_back(outsideSwapJson(swap));
     std::sort(items.begin(), items.end(), [](const Json::Value &a, const Json::Value &b) {
-        return a["createdAt"].asInt64() > b["createdAt"].asInt64();
+        const auto at = a["createdAt"].asInt64();
+        const auto bt = b["createdAt"].asInt64();
+        if (at != bt) return at > bt;
+        return std::stoll(a["id"].asString()) > std::stoll(b["id"].asString());
     });
 
     Json::Value reply;
-    reply["more"] = items.size() > kListLimit || transfers.size() == kListLimit || movements.size() == kListLimit;
+    reply["more"] = items.size() > kListLimit;
     reply["changes"] = Json::Value(Json::arrayValue);
     for (const auto &change : changes)
     {
@@ -420,6 +545,8 @@ drogon::Task<Json::Value> TransferService::activity(Wallet wallet, HistoryFilter
     reply["items"] = Json::Value(Json::arrayValue);
     for (size_t i = 0; i < items.size() && i < kListLimit; ++i)
         reply["items"].append(items[i]);
+    if (filter.reportFees)
+        co_await includeReportFees(chain_, wallet, reply["items"]);
     co_return reply;
 }
 

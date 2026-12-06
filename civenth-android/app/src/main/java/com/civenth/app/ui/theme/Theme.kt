@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -101,6 +103,8 @@ object Appearance {
     private const val COLOR = "color"
 
     private var systemDark by mutableStateOf(false)
+    var darkMix by mutableStateOf(0f)
+        internal set
 
     var theme by mutableStateOf(ThemeChoice.Light)
         private set
@@ -115,6 +119,7 @@ object Appearance {
         val nightMask = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         systemDark = nightMask == Configuration.UI_MODE_NIGHT_YES
         theme = ThemeChoice.entries.firstOrNull { it.name == prefs.getString(THEME, null) } ?: ThemeChoice.Light
+        darkMix = if (dark) 1f else 0f
         color = appColors.firstOrNull { it.id == prefs.getString(COLOR, null) } ?: appColors.first()
     }
 
@@ -134,42 +139,44 @@ object Appearance {
 }
 
 private val palette: Palette get() = if (Appearance.dark) darkPalette else lightPalette
+private fun tone(light: Color, dark: Color) = lerp(light, dark, Appearance.darkMix)
+private fun paletteColor(select: (Palette) -> Color) = tone(select(lightPalette), select(darkPalette))
 private const val APP_SIZE_SCALE = 1.08f
 
 val Chroma: Color get() = Appearance.color.value
-val Canvas: Color get() = lerp(palette.base, Chroma, palette.canvasTint)
-val Panel: Color get() = lerp(palette.sheet, Chroma, palette.sheetTint)
+val Canvas: Color get() = lerp(paletteColor { it.base }, Chroma, palette.canvasTint)
+val Panel: Color get() = lerp(paletteColor { it.sheet }, Chroma, palette.sheetTint)
 val Card: Color get() = Panel
-val Surface: Color get() = lerp(palette.raised, Chroma, palette.surfaceTint)
-val SurfaceStrong: Color get() = if (Appearance.dark) Color(0xFF45443F) else Color(0xFFDDD7CB)
-val SwitchOff: Color get() = if (Appearance.dark) Color(0xFF5F5D57) else Color(0xFFBDB4A5)
-val Ink: Color get() = palette.ink
-val InkMuted: Color get() = palette.inkMuted
-val MutedIcon: Color get() = palette.mutedIcon
-val MutedBadge: Color get() = palette.mutedBadge
-val BorderStrong: Color get() = palette.borderStrong
-val BubbleBorder: Color get() = palette.border
-val BubbleOther: Color get() = if (Appearance.dark) Color(0xFF363636) else Color(0xFFF8F5EF)
-val BubbleMuted: Color get() = palette.bubbleMuted
-val AvatarBlank: Color get() = if (Appearance.dark) Color(0xFF4A3A33) else Color(0xFFF3E3DA)
-val AvatarBlankIcon: Color get() = if (Appearance.dark) Color(0xFFD98E72) else Color(0xFFDDA28C)
+val Surface: Color get() = lerp(paletteColor { it.raised }, Chroma, palette.surfaceTint)
+val SurfaceStrong: Color get() = tone(Color(0xFFDDD7CB), Color(0xFF45443F))
+val SwitchOff: Color get() = tone(Color(0xFFBDB4A5), Color(0xFF5F5D57))
+val Ink: Color get() = paletteColor { it.ink }
+val InkMuted: Color get() = paletteColor { it.inkMuted }
+val MutedIcon: Color get() = paletteColor { it.mutedIcon }
+val MutedBadge: Color get() = paletteColor { it.mutedBadge }
+val BorderStrong: Color get() = paletteColor { it.borderStrong }
+val BubbleBorder: Color get() = paletteColor { it.border }
+val BubbleOther: Color get() = tone(Color(0xFFF8F5EF), Color(0xFF363636))
+val BubbleMuted: Color get() = paletteColor { it.bubbleMuted }
+val AvatarBlank: Color get() = tone(Color(0xFFF3E3DA), Color(0xFF4A3A33))
+val AvatarBlankIcon: Color get() = tone(Color(0xFFDDA28C), Color(0xFFD98E72))
 private val soft: Boolean get() = Appearance.color.id == "default"
 val BubbleMine: Color get() = SurfaceStrong
 val BubbleMineText: Color get() = Ink
 val BubbleMineMuted: Color get() = InkMuted
 val BubbleMineFailed: Color get() = if (soft && !Appearance.dark) palette.danger else Color(0xFFFFD3D6)
-val Danger: Color get() = palette.danger
-val Dock: Color get() = if (Appearance.dark) Color(0xFF2B2B2B) else Color(0xFFF8F5EF)
+val Danger: Color get() = paletteColor { it.danger }
+val Dock: Color get() = tone(Color(0xFFF8F5EF), Color(0xFF2B2B2B))
 val DockAccent: Color get() = Ink
 val DockPill: Color get() = SurfaceStrong
 val Fab: Color get() = Chroma
 val OnFab: Color get() = Color.White
-val Stage: Color get() = if (Appearance.dark) Color(0xFF222222) else Color(0xFFEFEBE3)
-val DoodleInk: Color get() = if (Appearance.dark) Color(0xFF2F2E2B) else Color(0xFFE3DDD1)
+val Stage: Color get() = tone(Color(0xFFEFEBE3), Color(0xFF222222))
+val DoodleInk: Color get() = tone(Color(0xFFE3DDD1), Color(0xFF2F2E2B))
 val Cover: Color get() = Color(0xFF454545)
-val CanvasTop: Color get() = if (Appearance.dark) Color(0xFF2B2A27) else Color(0xFFEFEBE1)
-val Online: Color get() = if (Appearance.dark) Color(0xFF3DD68C) else Color(0xFF22C55E)
-val SoftShadow: Color get() = if (Appearance.dark) Color(0x66000000) else Color(0x263D3929)
+val CanvasTop: Color get() = tone(Color(0xFFEFEBE1), Color(0xFF2B2A27))
+val Online: Color get() = tone(Color(0xFF22C55E), Color(0xFF3DD68C))
+val SoftShadow: Color get() = tone(Color(0x263D3929), Color(0x66000000))
 
 @Composable
 fun CiventhTheme(content: @Composable () -> Unit) {
@@ -177,11 +184,15 @@ fun CiventhTheme(content: @Composable () -> Unit) {
     val density = LocalDensity.current
     val systemDark = isSystemInDarkTheme()
     val dark = Appearance.dark
+    val darkMix = animateFloatAsState(if (dark) 1f else 0f, tween(180), label = "appTheme").value
 
     SideEffect {
         Appearance.followSystem(systemDark)
-        WindowCompat.getInsetsController((view.context as Activity).window, view)
-            .isAppearanceLightStatusBars = !dark
+        Appearance.darkMix = darkMix
+        WindowCompat.getInsetsController((view.context as Activity).window, view).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
     }
 
     val scheme = if (dark) {

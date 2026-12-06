@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <cctype>
+
 #include <drogon/drogon.h>
 
 #include "core/app/AppVersions.h"
@@ -10,9 +13,24 @@
 #include "features/buysell/wallet/chain/Network.h"
 #include "features/realtime/Hub.h"
 
+namespace
+{
+bool isWalletPath(std::string path)
+{
+    std::transform(path.begin(), path.end(), path.begin(), [](unsigned char letter) { return std::tolower(letter); });
+    for (const char *part : {"/v1/wallets", "/v1/swaps"})
+    {
+        if (path.rfind(part, 0) == 0)
+            return true;
+    }
+    return false;
+}
+}
+
 int main()
 {
-    drogon::app().loadConfigFile("config/config.json");
+    drogon::app().loadConfigFile(core::config::configFile());
+    drogon::app().setFileTypes({});
     core::config::load();
     core::security::init();
     features::buysell::wallet::loadNetworks();
@@ -42,9 +60,24 @@ int main()
         },
         {drogon::Get});
 
+    drogon::app().registerPreSendingAdvice(
+        [](const drogon::HttpRequestPtr &, const drogon::HttpResponsePtr &response) {
+            if (response->getHeader("cache-control").empty())
+                response->addHeader("Cache-Control", "no-store");
+            response->addHeader("X-Content-Type-Options", "nosniff");
+            response->addHeader("X-Frame-Options", "DENY");
+            response->addHeader("Referrer-Policy", "no-referrer");
+        });
+
     drogon::app().registerPostRoutingAdvice(
         [](const drogon::HttpRequestPtr &request, drogon::AdviceCallback &&stop, drogon::AdviceChainCallback &&next) {
             const auto &path = request->path();
+            if (core::config::settings().walletLocalOnly && isWalletPath(path) && !request->peerAddr().isLoopbackIp())
+            {
+                stop(core::http::errorResponse(core::http::ApiError(
+                    drogon::k403Forbidden, "wallet_local_only", "The wallet works only on the main computer for now")));
+                return;
+            }
             const bool open = path == "/v1/health" || path == "/v1/app/version" || path.rfind("/v1/app/download/", 0) == 0 || path == "/v1/ws" ||
                               (request->method() == drogon::Get && path.rfind("/v1/media/", 0) == 0);
             if (open || core::app::allowed(request->getHeader("x-app-platform"), request->getHeader("x-app-version")))

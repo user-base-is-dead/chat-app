@@ -1,0 +1,131 @@
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--canvas);
+}
+
+.title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.waiting {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-muted);
+}
+
+.options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.option,
+.single {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 10px 12px;
+    border-radius: var(--radius-control);
+    font-size: 15px;
+}
+
+.option {
+    border: 1px solid var(--border-strong);
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.option[aria-checked=true] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+}
+
+.option:disabled {
+    cursor: default;
+    opacity: 0.55;
+}
+
+.single {
+    padding: 0;
+    min-height: 0;
+}
+
+.dot {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--border-strong);
+    border-radius: 50%;
+}
+
+.option[aria-checked=true] .dot {
+    border: 5px solid var(--accent);
+}
+
+.label {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+}
+
+.value {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: right;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+
+.short {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.problem {
+    flex: 1 1 180px;
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--danger);
+}
+
+.swap {
+    flex-shrink: 0;
+    height: 38px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+@media (max-width: 768px) {
+    .section {
+        background: var(--panel);
+    }
+
+    .option {
+        background: var(--canvas);
+    }
+}

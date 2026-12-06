@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import styles from './AppAlerts.module.css'
 import BellIcon from '../Icons/BellIcon'
 import BackIcon from '../Icons/BackIcon'
@@ -32,7 +32,7 @@ export function AlertButtons({ onOpen }) {
 
 export function AlertsPage({ onBack }) {
     const { alerts, seenAt, latest } = useAppUpdate()
-    const seenBefore = useRef(seenAt)
+    const [seenBefore] = useState(seenAt)
 
     useEffect(() => {
         markAlertsSeen()
@@ -59,7 +59,7 @@ export function AlertsPage({ onBack }) {
                     <section key={group.key} className={styles.group}>
                         <div className={styles.day}>{group.label}</div>
                         {group.items.map((alert) => {
-                            const fresh = isNewAlert(alert, seenBefore.current)
+                            const fresh = isNewAlert(alert, seenBefore)
                             const installed = alert.kind === 'update' && alert.versionCode === Number(APP_VERSION)
                             const canUpdate = alert.kind === 'update' && alert.versionCode > Number(APP_VERSION) && alert.versionCode === latest?.versionCode
                             return (

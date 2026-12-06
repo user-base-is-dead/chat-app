@@ -2,6 +2,7 @@ import { getOtherQuote } from '../../api/wallets'
 import { shortAmount } from '../amounts'
 import { coinOf } from '../coins'
 import { addressOn, networkOf } from '../networks'
+import { nativeShort } from '../transfer'
 import { sameAddress } from './addressForms'
 import { isValidAddress, planTransfer, signOrder, solanaTokenAddress } from './signer'
 
@@ -40,13 +41,13 @@ function gasCost(price, gas) {
 }
 
 function needFee(network, have, need) {
-    if (have < need) throw new Error(`Not enough ${network.native} for the network fee. This transfer needs up to ${shortAmount(need, coinOf(network.chainId, network.native).decimals)} ${network.native}.`)
+    if (have < need) throw nativeShort(`Not enough ${network.native} for the network fee. This transfer needs up to ${shortAmount(need, coinOf(network.chainId, network.native).decimals)} ${network.native}.`, network, need)
 }
 
 const prepare = {
-    async tron({ quote, network, coin, coins, amount, all }) {
+    async tron({ quote, network, coin, coins, amount, all, memo }) {
         const price = BigInt(quote.bandwidthPrice)
-        const bytes = coin.contract ? TRON_BYTES.token : TRON_BYTES.coin
+        const bytes = (coin.contract ? TRON_BYTES.token : TRON_BYTES.coin) + (memo ? BigInt(memo.length) + 4n : 0n)
         let fee = BigInt(quote.bandwidth) >= bytes ? 0n : bytes * price
         let feeLimit = 0n
         if (coin.contract) {
@@ -58,6 +59,7 @@ const prepare = {
         } else if (quote.newAccountFee > 0) {
             fee = BigInt(quote.newAccountFee)
         }
+        if (memo) fee += BigInt(quote.memoFee)
         const value = all && !coin.contract ? coins[network.native] - fee : amount
         needFee(network, coins[network.native], coin.contract ? fee : value + fee)
         return { value, fee, order: { block: quote.block, feeLimit: feeLimit.toString() } }
@@ -104,7 +106,7 @@ const prepare = {
     async ton({ quote, network, coin, coins, amount, all }) {
         const fee = coin.contract ? TON_ATTACHED + TON_FEE : TON_FEE
         const value = all && !coin.contract ? coins[network.native] - fee : amount
-        if (value <= 0n) throw new Error(`Not enough ${network.native} for the network fee`)
+        if (value <= 0n) throw nativeShort(`Not enough ${network.native} for the network fee`, network, fee)
         needFee(network, coins[network.native], coin.contract ? fee : value + fee)
         const order = { seqno: quote.seqno, active: quote.active, jettonWallet: quote.jettonWallet, attached: TON_ATTACHED.toString() }
         return { value, fee, order }
@@ -113,7 +115,7 @@ const prepare = {
 
 function spendable(network, have, fee, kept) {
     const value = have - fee - kept
-    if (value <= 0n) throw new Error(`Not enough ${network.native} for the network fee`)
+    if (value <= 0n) throw nativeShort(`Not enough ${network.native} for the network fee`, network, fee)
     return value
 }
 
@@ -188,7 +190,7 @@ export async function prepareOther({ wallet, network, symbol, coins, recipient, 
     if (coin.contract && sameAddress(recipient, coin.contract, network)) throw new Error('This is a coin contract, not a wallet')
     const quote = await getOtherQuote(wallet.id, network.chainId, symbol, recipient, amount)
     const { value, fee, order } = await prepare[network.kind]({ quote, network, coin, coins, from, recipient, amount, all, memo })
-    if (value <= 0n) throw new Error(`Not enough ${network.native} for the network fee`)
+    if (value <= 0n) throw nativeShort(`Not enough ${network.native} for the network fee`, network, fee)
     return {
         other: true,
         readyAt: Date.now(),

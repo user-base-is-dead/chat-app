@@ -1,6 +1,9 @@
 #include "features/buysell/wallet/chain/ChainClient.h"
 
+#include <map>
+#include <mutex>
 #include <sstream>
+#include <utility>
 
 #include <drogon/HttpClient.h>
 #include <json/reader.h>
@@ -73,11 +76,24 @@ drogon::Task<std::vector<ChainResult>> sendTo(std::string host, std::string body
     request->setPath(path);
     request->setContentTypeCode(drogon::CT_APPLICATION_JSON);
     request->setBody(body);
-    const auto response = co_await drogon::HttpClient::newHttpClient(host.substr(0, slash))->sendRequestCoro(request, kTimeout);
+    const auto response = co_await hostClient(host.substr(0, slash))->sendRequestCoro(request, kTimeout);
     if (response->getStatusCode() != drogon::k200OK)
-        throw ChainUnavailable();
+        throw std::runtime_error("HTTP " + std::to_string(static_cast<int>(response->getStatusCode())));
     co_return parseReply(std::string(response->body()), count);
 }
+}
+
+std::shared_ptr<drogon::HttpClient> hostClient(const std::string &host)
+{
+    using ClientKey = std::pair<trantor::EventLoop *, std::string>;
+    static auto &clients = *new std::map<ClientKey, std::shared_ptr<drogon::HttpClient>>();
+    static std::mutex clientsLock;
+    auto *const loop = trantor::EventLoop::getEventLoopOfCurrentThread();
+    std::lock_guard lock(clientsLock);
+    auto &client = clients[ClientKey{loop, host}];
+    if (!client)
+        client = drogon::HttpClient::newHttpClient(host, loop);
+    return client;
 }
 
 ChainUnavailable::ChainUnavailable() : std::runtime_error("The blockchain could not be reached")

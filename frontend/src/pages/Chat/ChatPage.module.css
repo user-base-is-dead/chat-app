@@ -2,8 +2,8 @@
     position: relative;
     display: flex;
     gap: 8px;
-    height: 100vh;
-    height: 100dvh;
+    height: calc(100vh - var(--app-header-height, 0px));
+    height: calc(100dvh - var(--app-header-height, 0px));
     padding: 8px 8px 8px 0;
     overflow: clip;
     background: var(--canvas);

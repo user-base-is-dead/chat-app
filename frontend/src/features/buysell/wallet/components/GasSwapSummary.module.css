@@ -1,0 +1,75 @@
+.summary {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--panel);
+    font-size: 14px;
+}
+
+.hint,
+.status,
+.error {
+    margin: 0;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+
+.status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.error {
+    color: var(--danger);
+}
+
+.rows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+}
+
+.rows div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+}
+
+.rows dt {
+    flex: 1;
+    min-width: 0;
+    color: var(--text-muted);
+}
+
+.rows dd {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    text-align: right;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+
+.calculate {
+    align-self: flex-start;
+    padding: 8px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--canvas);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.calculate:disabled {
+    cursor: default;
+    opacity: 0.5;
+}

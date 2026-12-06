@@ -3,6 +3,8 @@ import { rememberTokens } from '../crypto/listed'
 
 const pending = new Map()
 let sequence = 0
+const PAYMENT_TIMEOUT = { timeout: 45000 }
+const BALANCE_TIMEOUT = { timeout: 20000 }
 if (window.WalletHost) {
     window.walletReply = (id, result, error, code, status) => {
         const request = pending.get(id)
@@ -18,16 +20,16 @@ function failure(message, code, status) {
     return Object.assign(new Error(message), { code, status })
 }
 
-function authorized(path, options = {}) {
-    if (!window.WalletHost) return webRequest(path, options)
-    return new Promise((resolve, reject) => {
+export async function walletRequest(path, { timeout, ...options } = {}) {
+    if (!window.WalletHost) return await webRequest(path, { ...options, signal: timeout ? AbortSignal.timeout(timeout) : undefined })
+    return await new Promise((resolve, reject) => {
         const id = ++sequence
         const timer = setTimeout(() => {
             pending.delete(id)
             reject(failure(options.method && options.method !== 'GET'
                 ? 'The server has not confirmed this request. Check wallet history before trying again.'
                 : 'The wallet server took too long to respond. Please try again.', 'timeout', 0))
-        }, 60000)
+        }, timeout ?? 60000)
         pending.set(id, { resolve, reject, timer })
         try {
             window.WalletHost.request(id, path, options.method ?? 'GET', JSON.stringify(options.body ?? null))
@@ -38,6 +40,11 @@ function authorized(path, options = {}) {
         }
     })
 }
+
+const authorized = walletRequest
+
+export const getWalletOrder = () => authorized('/wallets/order')
+export const saveWalletOrder = (ids, ifEmpty = false) => authorized('/wallets/order', { method: 'PUT', body: { ids, ifEmpty } })
 
 export function getWallets() {
     return authorized('/wallets')
@@ -68,8 +75,12 @@ export async function getLockedPhrase(walletId) {
     return lockedPhrase
 }
 
+export function getWalletProtection(walletId) {
+    return authorized(`/wallets/${walletId}/phrase`)
+}
+
 export async function getBalances(walletId, chainId) {
-    const { coins, tokens, listed } = await authorized(`/wallets/${walletId}/balances?chain=${chainId}`)
+    const { coins, tokens, listed } = await authorized(`/wallets/${walletId}/balances?chain=${chainId}`, BALANCE_TIMEOUT)
     rememberTokens(listed)
     return {
         coins: Object.fromEntries(Object.entries(coins).map(([symbol, amount]) => [symbol, BigInt(amount)])),
@@ -87,6 +98,7 @@ export function getLivePrices() {
 
 export async function getQuote(walletId, chainId, asset, recipient, amount) {
     const quote = await authorized(`/wallets/${walletId}/quote`, {
+        ...PAYMENT_TIMEOUT,
         method: 'POST',
         body: { chainId, asset, recipient, amount: `0x${amount.toString(16)}` },
     })
@@ -95,6 +107,7 @@ export async function getQuote(walletId, chainId, asset, recipient, amount) {
 
 export function getOtherQuote(walletId, chainId, asset, recipient, amount) {
     return authorized(`/wallets/${walletId}/quote`, {
+        ...PAYMENT_TIMEOUT,
         method: 'POST',
         body: { chainId, asset, recipient, amount: amount.toString() },
     })
@@ -105,7 +118,7 @@ export function getSwapNetworks() {
 }
 
 export function askSwap(walletId, step, body) {
-    return authorized(`/wallets/${walletId}/swap/${step}`, { method: 'POST', body })
+    return authorized(`/wallets/${walletId}/swap/${step}`, { ...PAYMENT_TIMEOUT, method: 'POST', body })
 }
 
 export function getTokenPrices(ids) {
@@ -134,18 +147,6 @@ export function setMark(walletId, asset, mark) {
     return authorized(`/wallets/${walletId}/marks`, { method: 'POST', body: { asset, mark } })
 }
 
-export function getContacts() {
-    return authorized('/contacts')
-}
-
-export function addContact(contact) {
-    return authorized('/contacts', { method: 'POST', body: contact })
-}
-
-export function removeContact(contactId) {
-    return authorized(`/contacts/${contactId}`, { method: 'DELETE' })
-}
-
 export function addToken(walletId, chainId, contract) {
     return authorized(`/wallets/${walletId}/tokens`, { method: 'POST', body: { chainId, contract } })
 }
@@ -155,12 +156,12 @@ export function saveAddresses(walletId, addresses) {
 }
 
 export async function getFee(walletId, recipient) {
-    const fee = await authorized(`/wallets/${walletId}/fee`, { method: 'POST', body: { recipient } })
+    const fee = await authorized(`/wallets/${walletId}/fee`, { ...PAYMENT_TIMEOUT, method: 'POST', body: { recipient } })
     return fee.ready ? { ...fee, networkFee: BigInt(fee.networkFee), serviceFee: BigInt(fee.serviceFee) } : fee
 }
 
 export function sendGasless(walletId, transfer) {
-    return authorized(`/wallets/${walletId}/gasless`, { method: 'POST', body: transfer })
+    return authorized(`/wallets/${walletId}/gasless`, { ...PAYMENT_TIMEOUT, method: 'POST', body: transfer })
 }
 
 function queryOf(values) {
@@ -175,7 +176,7 @@ export async function getActivity(walletId, filter = {}) {
 }
 
 export async function getTransfer(walletId, hash) {
-    const { items, seen } = await authorized(`/wallets/${walletId}/transfers${queryOf({ hash })}`)
+    const { items, seen } = await authorized(`/wallets/${walletId}/transfers${queryOf({ hash })}`, PAYMENT_TIMEOUT)
     return { item: items[0] ?? null, seen }
 }
 
@@ -185,5 +186,5 @@ export function getSummary(walletId, { from, to, asset }) {
 }
 
 export function sendTransfer(walletId, transfer) {
-    return authorized(`/wallets/${walletId}/transfers`, { method: 'POST', body: transfer })
+    return authorized(`/wallets/${walletId}/transfers`, { ...PAYMENT_TIMEOUT, method: 'POST', body: transfer })
 }

@@ -235,53 +235,11 @@ fun ScreenTitle(title: String, model: ChatsViewModel, count: Int = 0) {
 
 @Composable
 internal fun SectionHeader(title: String, label: String = "", count: Int = 0) {
-    androidx.compose.ui.layout.Layout(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).height(54.dp),
-        content = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(label.ifEmpty { title }, color = DockAccent, fontSize = if (label.isEmpty()) 28.sp else 20.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (count > 0 && label.isEmpty()) CountBadge(count)
-            }
-            AppAlerts()
-            HeaderMenu()
-        },
-    ) { parts, limits ->
-        val width = limits.maxWidth
-        val height = limits.maxHeight
-        val gap = 8.dp.roundToPx()
-        val loose = limits.copy(minWidth = 0, minHeight = 0)
-        val alerts = parts[1].measure(loose)
-        val menu = parts[2].measure(loose)
-        val start = menu.width + gap
-        val end = (width - alerts.width - gap).coerceAtLeast(start)
-        val heading = parts[0].measure(loose.copy(maxWidth = end - start))
-        layout(width, height) {
-            val x = ((width - heading.width) / 2).coerceAtMost(end - heading.width).coerceAtLeast(start)
-            menu.place(0, (height - menu.height) / 2)
-            heading.place(x, (height - heading.height) / 2)
-            alerts.place(width - alerts.width, (height - alerts.height) / 2)
-        }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(38.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label.ifEmpty { title }, color = DockAccent, fontSize = if (label.isEmpty()) 24.sp else 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (count > 0 && label.isEmpty()) CountBadge(count)
     }
 }
-
-@Composable
-internal fun HeaderMenu() {
-    var center by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(44.dp)
-            .onGloballyPositioned { center = it.boundsInRoot().center }
-            .clip(CircleShape)
-            .background(Card)
-            .border(1.dp, BubbleBorder, CircleShape)
-            .pressClickable { com.civenth.app.ui.main.SideMenu.show(center) },
-    ) {
-        Icon(painterResource(R.drawable.ic_more), "More", tint = Ink, modifier = Modifier.size(22.dp))
-    }
-}
-
 @Composable
 fun ChatList(
     chats: List<Chat>,
@@ -560,3 +518,4 @@ fun SearchText(
         },
     )
 }
+

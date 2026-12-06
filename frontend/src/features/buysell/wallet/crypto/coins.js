@@ -3,13 +3,23 @@ import names from './coinNames.json'
 import { isListedId, listedToken } from './listed'
 
 const order = Object.keys(names)
+const byChain = new Map()
+const contractsByChain = new Map()
+
+for (const coin of list) {
+    if (!byChain.has(coin.chainId)) byChain.set(coin.chainId, new Map())
+    if (!contractsByChain.has(coin.chainId)) contractsByChain.set(coin.chainId, new Set())
+    const chain = byChain.get(coin.chainId)
+    if (!chain.has(coin.symbol)) chain.set(coin.symbol, coin)
+    contractsByChain.get(coin.chainId).add(coin.contract.toLowerCase())
+}
 
 export function coinOf(chainId, symbol) {
     if (isListedId(symbol)) {
         const token = listedToken(symbol)
         return token?.chainId === chainId ? { chainId, symbol, contract: token.contract, decimals: token.decimals } : null
     }
-    return list.find((coin) => coin.chainId === chainId && coin.symbol === symbol) ?? null
+    return byChain.get(chainId)?.get(symbol) ?? null
 }
 
 export function labelOf(symbol) {
@@ -43,5 +53,5 @@ export function networksOf(symbol, networks) {
 
 export function isCoinContract(chainId, address) {
     const wanted = address.toLowerCase()
-    return list.some((coin) => coin.chainId === chainId && coin.contract.toLowerCase() === wanted)
+    return contractsByChain.get(chainId)?.has(wanted) ?? false
 }

@@ -34,6 +34,7 @@ struct Transfer
     std::string toStatus;
     std::string toHash;
     bool feeExact = false;
+    std::string route;
 };
 
 class TransferRepository

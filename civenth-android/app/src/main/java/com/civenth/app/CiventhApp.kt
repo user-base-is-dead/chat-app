@@ -1,6 +1,7 @@
 package com.civenth.app
 
 import android.app.Application
+import kotlinx.coroutines.flow.MutableSharedFlow
 import com.civenth.app.data.ApiClient
 import com.civenth.app.data.AuthRepository
 import com.civenth.app.data.ChatRepository
@@ -20,6 +21,8 @@ class CiventhApp : Application() {
 
     private val tokens by lazy { TokenStore(this) }
     internal val api by lazy { ApiClient(tokens) }
+
+    val walletOrderUpdates = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     val http get() = api.http
     val auth by lazy { AuthRepository(api, tokens) }

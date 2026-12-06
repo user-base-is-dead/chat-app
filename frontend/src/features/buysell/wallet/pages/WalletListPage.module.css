@@ -31,8 +31,8 @@
     flex: 1;
     min-width: 0;
     margin: 0;
-    font-size: 24px;
-    font-weight: 700;
+    font-size: 20px;
+    font-weight: 650;
     letter-spacing: -0.02em;
 }
 
@@ -46,14 +46,13 @@
 }
 
 .rows {
+    composes: scroll from '../components/ScrollArea.module.css';
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 4px;
     overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar) transparent;
 }
 
 .empty {
@@ -71,15 +70,19 @@
     background: var(--surface);
 }
 .tabs button {
-    min-height: 44px;
+    min-height: 34px;
+    padding: 0 6px;
     border: 0;
-    border-radius: inherit;
+    border-radius: 999px;
+    font-size: 13.5px;
+    font-weight: 500;
+    white-space: nowrap;
     user-select: none;
     -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
     background: transparent;
     color: var(--text-muted);
-    font: inherit;
+    font-family: inherit;
     cursor: pointer;
 }
 .tabs button:focus:not(:focus-visible) {
@@ -98,7 +101,7 @@
 
 @media (max-width: 768px) {
     .list {
-        padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+        padding: calc(12px + var(--app-top, 0px)) 16px calc(16px + var(--app-bottom, env(safe-area-inset-bottom)));
     }
 }
 
@@ -123,12 +126,13 @@
 :global(.androidWallet) .picker {
     position: fixed;
     right: 20px;
-    bottom: 20px;
+    bottom: calc(max(var(--app-bottom, 0px), env(safe-area-inset-bottom)) + 28px);
     z-index: 5;
 }
 :global(.androidWallet) .picker > button {
     width: 56px;
     height: 56px;
+    border-radius: 50%;
     background: var(--accent);
     color: var(--on-accent);
     box-shadow: var(--shadow-small);
@@ -138,6 +142,77 @@
     top: auto;
     bottom: calc(100% + 10px);
 }
-:global(.androidWallet) .rows { padding-bottom: 74px; }
+:global(.androidWallet) .list { padding-bottom: 0; }
+:global(.androidWallet) .rows { padding-bottom: calc(max(var(--app-bottom, 0px), env(safe-area-inset-bottom)) + 96px); }
 
-.listTools { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.listTools { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+
+:global(.androidWallet) .tabs { position: relative; }
+.tabIndicator {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    width: calc((100% - 6px) / 2);
+    border-radius: 999px;
+    background: var(--panel);
+    pointer-events: none;
+}
+:global(.androidWallet) .tabs button {
+    position: relative;
+    background: transparent;
+    box-shadow: none;
+    transition: none !important;
+}
+:global(.androidWallet) .tabs button:active { transform: none !important; }
+
+@keyframes walletListNext {
+    from { opacity: .4; transform: translateX(14px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+@keyframes walletListPrevious {
+    from { opacity: .4; transform: translateX(-14px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+    :global(.androidWallet) .tabIndicator { transition: transform 280ms cubic-bezier(.2, .7, .2, 1) !important; }
+    :global(.androidWallet) .rows[data-wallet-list="deleted"] { animation: walletListNext 240ms ease-out both !important; }
+    :global(.androidWallet) .rows[data-wallet-list="active"] { animation: walletListPrevious 240ms ease-out both !important; }
+}
+
+
+.reorder {
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.reorder[aria-pressed=true] { background: var(--accent-soft); }
+
+.walletItem { display: grid; grid-template-columns: minmax(0, 1fr); flex-shrink: 0; }
+.walletItem:has(.drag) { grid-template-columns: minmax(0, 1fr) 40px; align-items: center; gap: 4px; }
+.walletItem[data-dragging] { border-radius: var(--radius-card); background: var(--surface); }
+
+.drag {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: grab;
+    touch-action: none;
+}
+
+.drag:focus-visible, .drag:hover { background: var(--surface); }
+.walletItem[data-dragging] .drag { cursor: grabbing; }
+.drag span { width: 14px; height: 20px; background: radial-gradient(circle, currentColor 1px, transparent 1.7px) 0 0 / 7px 7px; }
