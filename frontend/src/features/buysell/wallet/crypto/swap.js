@@ -7,7 +7,7 @@ import { networkOf } from './networks'
 import { outcomeOf, pendingSubmission, submit, Unconfirmed } from './submission'
 import { nativeShort } from './transfer'
 
-const ROUTER = '0x6131B5fae19EA4f9D964eAc0408E4408b66337b5'
+export const ROUTER = '0x6131B5fae19EA4f9D964eAc0408E4408b66337b5'
 const NATIVE = '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE'
 const MAX_GAS = 5000000n
 const WAIT_EVERY = 3000
@@ -127,7 +127,7 @@ export async function allowAmount({ contract, symbol, spender, amount, allowance
     return calls.length > 0
 }
 
-async function buildSwap({ wallet, network, from, to, amount, summary, slippage, least }) {
+export async function buildSwap({ wallet, network, from, to, amount, summary, slippage, least }) {
     const built = await askSwap(wallet.id, 'build', { chainId: network.chainId, summary, slippage })
     checkCall(built, { wallet, network, from, to, amount, least: leastOut(least, BUILD_TOLERANCE) })
     return { call: { to: ROUTER, value: BigInt(built.value), data: built.data }, amountOut: built.amountOut }

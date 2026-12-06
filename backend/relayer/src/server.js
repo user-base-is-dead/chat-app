@@ -3,11 +3,11 @@ import { createServer } from 'node:http'
 import { getAddress } from 'viem'
 import { feeAddress, feeStatus, sendOperation } from './feeWallet.js'
 import { client, network } from './network.js'
-import { buildOperation, checkOperation, Refused } from './operation.js'
+import { buildOperation, buildSwapOperation, checkOperation, Refused } from './operation.js'
 import { accessKey, sentHash } from './store.js'
 
 const PORT = Number(process.env.RELAYER_PORT ?? 8090)
-const MAX_BODY = 16384
+const MAX_BODY = 65536
 const key = Buffer.from(accessKey())
 const collector = getAddress(process.env.CIVENTH_FEE_COLLECTOR ?? feeAddress)
 
@@ -40,8 +40,8 @@ async function isKnown(hash) {
     }
 }
 
-async function send(body) {
-    const built = buildOperation(body, collector)
+async function send(body, build = buildOperation) {
+    const built = build(body, collector)
     const known = sentHash(built.hash)
     if (known && await isKnown(known)) return { hash: known }
     if (!running.has(built.hash)) {
@@ -61,6 +61,7 @@ async function route(request) {
     }
     if (request.method === 'GET' && pathname.startsWith('/sent/')) return { hash: sentHash(pathname.slice(6)) }
     if (request.method === 'POST' && pathname === '/send') return send(await readBody(request))
+    if (request.method === 'POST' && pathname === '/swap') return send(await readBody(request), buildSwapOperation)
     return null
 }
 

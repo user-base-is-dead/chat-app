@@ -27,6 +27,7 @@ class RelayerClient
   public:
     drogon::Task<RelayerStatus> status();
     drogon::Task<RelayerReply> send(Json::Value body);
+    drogon::Task<RelayerReply> swap(Json::Value body);
     drogon::Task<RelayerReply> sentHash(std::string opHash);
 
   private:

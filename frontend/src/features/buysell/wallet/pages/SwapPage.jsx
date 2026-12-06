@@ -14,18 +14,20 @@ import SwapFees from '../components/SwapFees'
 import TokenPicker from '../components/TokenPicker'
 import UnconfirmedStep from '../components/UnconfirmedStep'
 import { HistoryIcon, WalletIcon } from '../components/WalletIcons'
-import { getSwapNetworks } from '../api/wallets'
+import { getSwapNetworks, sendGaslessSwap } from '../api/wallets'
 import { dollars, fullAmount, parseAmount, shortAmount, shortNumber, toNumber } from '../crypto/amounts'
 import { coinOf, labelOf, symbolsOn } from '../crypto/coins'
 import { amountOn, listedHeld } from '../crypto/holdings'
 import { unlockPhrase } from '../crypto/keys'
 import { checkGasCoverage } from '../crypto/gasSwap'
+import { prepareGaslessSwap, signGaslessSwap, swapFeeInUsdt } from '../crypto/gaslessSwap'
 import { addressOn } from '../crypto/networks'
 import { canStart, enginesFor, previewRoute, quoteRoute, runRoute, services } from '../crypto/routes'
-import { pendingSubmission, Unconfirmed } from '../crypto/submission'
+import { pendingSubmission, submit, Unconfirmed } from '../crypto/submission'
 import { noteUse } from '../networkUse'
 import { usePaymentOperation } from '../usePaymentOperation'
 import { useGasSwap } from '../useGasSwap'
+import { feeChoices } from '../useSendFee'
 
 const WAIT = 800
 const REFRESH = 20000
@@ -104,6 +106,8 @@ function SwapPage({ wallet, networks, allNetworks, keyring, balances, prices, pr
     const [data, setData] = useState({ key: '', quote: null, error: '' })
     const [reviewed, setReviewed] = useState(null)
     const [reading, setReading] = useState(false)
+    const [kept, setKept] = useState(null)
+    const [usdtFee, setUsdtFee] = useState({ key: '', fee: null })
     const [attempt, setAttempt] = useState(() => pendingSubmission(wallet.id))
     const [password, setPassword] = useState('')
     const [step, setStep] = useState('')
@@ -147,7 +151,20 @@ function SwapPage({ wallet, networks, allNetworks, keyring, balances, prices, pr
     const engines = from && to ? enginesFor(allowed, from, to) : []
     const key = from && to && amount && own && !selectionChanged ? [from.network.chainId, from.symbol, to.network.chainId, to.symbol, amount, slippage, engines.join('+')].join('|') : ''
     const quote = data.key === key ? data.quote : null
-    const tooMuch = Boolean(amount) && amount > have
+    const payInUsdt = Boolean(from && to && !gasMode && from.network.chainId === to.network.chainId && feeChoices(from.network, from.symbol) && engines.includes('kyber'))
+    const feeKey = payInUsdt && coins?.[from.network.native] === 0n ? [wallet.id, from.network.chainId].join('|') : ''
+    const usdtFeeNow = feeKey && usdtFee.key === feeKey ? usdtFee.fee : null
+    const usdtMode = usdtFeeNow !== null
+    const tooMuch = Boolean(amount) && amount + (usdtMode ? usdtFeeNow ?? 0n : 0n) > have
+
+    useEffect(() => {
+        if (!feeKey) return
+        let active = true
+        swapFeeInUsdt(wallet)
+            .then((quote) => active && setUsdtFee({ key: feeKey, fee: quote?.networkFee ?? null }))
+            .catch(() => active && setUsdtFee({ key: feeKey, fee: null }))
+        return () => { active = false }
+    }, [feeKey, wallet])
 
     useEffect(() => {
         if (!key || step || reading || reviewed || attempt) return
@@ -198,7 +215,7 @@ function SwapPage({ wallet, networks, allNetworks, keyring, balances, prices, pr
     if (settings) return <SwapSettings slippage={slippage} onSlippage={setSlippage} onBack={() => setSettings(false)} />
 
     if (reviewed) {
-        const { from, to, amount, own, quote, fees, loss } = reviewed
+        const { from, to, amount, own, quote, fees, loss, gasless } = reviewed
         const confirm = (event) => {
             event.preventDefault()
             if (!password) return
@@ -214,7 +231,14 @@ function SwapPage({ wallet, networks, allNetworks, keyring, balances, prices, pr
                     started = true
                     if (Date.now() - quote.at > OLD) throw new Error('This quote expired. Review the latest quote before swapping.')
                     if (reviewed.gasTarget) checkGasCoverage({ target: reviewed.gasTarget, quote, fees, nativeHave: currentNative(from.network) })
-                    await runRoute({ ...reviewed, phrase, onStep: setStep, ensureActive: operation.ensureActive })
+                    if (reviewed.gasless) {
+                        if (Date.now() - reviewed.gasless.readyAt > OLD) throw new Error('This fee expired. Review the swap again.')
+                        setStep('Swapping…')
+                        const signed = await signGaslessSwap(reviewed.gasless, phrase)
+                        await submit({ walletId: wallet.id, hash: signed.op, type: 'swap', ensureActive: operation.ensureActive, send: () => sendGaslessSwap(wallet.id, signed) })
+                    } else {
+                        await runRoute({ ...reviewed, phrase, onStep: setStep, ensureActive: operation.ensureActive })
+                    }
                     if (!operation.isActive()) return
                     noteUse(wallet.id, [from.network.chainId, to.network.chainId], 3)
                     onRefresh(wallet.id)
@@ -236,7 +260,7 @@ function SwapPage({ wallet, networks, allNetworks, keyring, balances, prices, pr
         const rows = [
             ['You pay', `${fullAmount(amount, from.decimals)} ${labelOf(from.symbol)}`],
             ['From', from.network.name],
-            ['You get about', `${shortAmount(quote.amountOut, to.decimals)} ${labelOf(to.symbol)}`],
+            ['You get about', `${shortAmount(gasless ? BigInt(gasless.toAmount) : quote.amountOut, to.decimals)} ${labelOf(to.symbol)}`],
             ['You get at least', `${shortAmount(quote.least, to.decimals)} ${labelOf(to.symbol)}`],
             ['To network', to.network.name],
             ['Receiving address', own],
@@ -244,13 +268,14 @@ function SwapPage({ wallet, networks, allNetworks, keyring, balances, prices, pr
             ['Time', timeText(quote.seconds)],
             ['Swap service', services[quote.engine]],
             ['Civenth fee', 'Free'],
+            ...(gasless ? [['Network fee', `${shortAmount(gasless.fee, from.decimals)} USDT (paid in USDT)`], ['Total in USDT', `${fullAmount(amount + gasless.fee, from.decimals)} USDT`]] : []),
         ]
         return (
             <div className={form.page}>
                 <ScreenHeader title="Check and swap" busy={Boolean(step)} onBack={() => { setReviewed(null); setPassword(''); setError('') }} />
                 <form className={form.form} onSubmit={confirm}>
-                    <dl className={styles.rows}>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}<SwapFees fees={fees} network={from.network} /></dl>
-                    {fees.count > 0 && <p className={form.hint}>Two steps: first a permission for exactly this amount, then the swap. The network fee is paid in {from.network.native} for both.</p>}
+                    <dl className={styles.rows}>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}{fees && <SwapFees fees={fees} network={from.network} />}</dl>
+                    {fees?.count > 0 && <p className={form.hint}>Two steps: first a permission for exactly this amount, then the swap. The network fee is paid in {from.network.native} for both.</p>}
                     {loss > BIG_LOSS && <p className={form.error}>You lose about {(loss * 100).toFixed(1)}% of the value in this swap.</p>}
                     <p className={form.hint}>{endings[quote.engine](from.network.name)} A swap cannot be taken back.</p>
                     <fieldset className={form.paymentFields} disabled={Boolean(step)}>
@@ -272,11 +297,13 @@ function SwapPage({ wallet, networks, allNetworks, keyring, balances, prices, pr
     const lossFor = next => valueIn && priceOut ? 1 - (toNumber(next.amountOut, to.decimals) * priceOut) / valueIn : null
     const loss = quote ? lossFor(quote) : null
     const lossMessage = value => `You would lose ${(value * 100).toFixed(0)}% of the value. Try a bigger amount or another coin.`
-    const problem = selectionChanged ? 'Choose the networks and tokens again to get a quote.' : !amount ? '' : tooMuch ? `Not enough ${labelOf(from.symbol)} on ${from.network.name}`
+    const usdtShort = usdtMode && amount + usdtFeeNow > have && amount <= have
+    const problem = selectionChanged ? 'Choose the networks and tokens again to get a quote.' : !amount ? ''
+        : usdtShort ? `Not enough USDT. You need ${shortAmount(amount + usdtFeeNow, from.decimals)} USDT with the network fee` : tooMuch ? `Not enough ${labelOf(from.symbol)} on ${from.network.name}`
         : loss > WORST_LOSS ? lossMessage(loss) : data.key === key ? data.error : ''
     const nativeHave = coins?.[from.network.native] ?? 0n
     const upfrontShort = gasMode && amount === gas.amount && gas.fees?.total > nativeHave
-    const noFee = Boolean(amount) && !tooMuch && (nativeHave === 0n || (native && amount === have) || upfrontShort)
+    const noFee = Boolean(amount) && !tooMuch && !usdtMode && (nativeHave === 0n || (native && amount === have) || upfrontShort)
     const upfrontMessage = upfrontShort ? `Not enough ${from.network.native} for the swap’s upfront fee. Keep at least ${fullAmount(gas.fees.total, to.decimals)} ${from.network.native} before swapping.` : `Not enough ${from.network.native} to cover the network fee`
     const share = have > 0n && amount ? Math.min(100, gasMode ? Number(amount) / Number(have) * 100 : Number((amount * 100n) / have)) : 0
     const warning = loss > BIG_LOSS && loss <= WORST_LOSS && <p className={form.error}>You lose about {(loss * 100).toFixed(1)}% of the value in this swap. A bigger amount often costs less.</p>
@@ -298,6 +325,41 @@ function SwapPage({ wallet, networks, allNetworks, keyring, balances, prices, pr
         setEntered(value)
     }
 
+    const keepFee = () => {
+        void operation.run(async () => {
+            setError('')
+            setReading(true)
+            try {
+                const short = `Not enough ${from.network.native} for the network fee`
+                const probe = have / 2n
+                if (probe <= 0n) throw new Error(short)
+                const order = { wallet, from, to, coins, amount: probe, slippage, own }
+                const probeQuote = await quoteRoute(order, engines)
+                let total
+                try {
+                    total = (await previewRoute({ ...order, quote: probeQuote })).total
+                } catch (err) {
+                    if (err.code !== 'need_native' || typeof err.fee !== 'bigint') throw err
+                    total = err.fees?.total ?? err.fee
+                }
+                const reserve = (total * 6n) / 5n
+                if (reserve >= have) throw new Error(short)
+                changeAmount(fullAmount(have - reserve, from.decimals))
+                setKept(reserve)
+            } catch (err) {
+                setError(err.message)
+            } finally {
+                setReading(false)
+            }
+        })
+    }
+
+    const chooseShare = (part) => {
+        if (part === 100 && native && own) { keepFee(); return }
+        if (part === 100 && usdtMode) { changeAmount(have > usdtFeeNow ? fullAmount(have - usdtFeeNow, from.decimals) : ''); return }
+        changeAmount(part === 0 ? '' : fullAmount((have * BigInt(part)) / 100n, from.decimals))
+    }
+
     const review = (event) => {
         event.preventDefault()
         if (!quote || problem || noFee) return
@@ -311,7 +373,19 @@ function SwapPage({ wallet, networks, allNetworks, keyring, balances, prices, pr
                 const current = Date.now() - quote.at > OLD ? await quoteRoute(order, engines) : quote
                 const currentLoss = lossFor(current)
                 if (currentLoss > WORST_LOSS) throw new Error(lossMessage(currentLoss))
-                const fees = await previewRoute({ ...order, quote: current })
+                const payGasless = async () => {
+                    const gasless = await prepareGaslessSwap({ wallet, network: from.network, to, amount, have, quote: current, slippage })
+                    setReviewed({ ...order, quote: current, fees: null, loss: currentLoss, gasTarget: null, gasless })
+                }
+                if (usdtMode) { await payGasless(); return }
+                let fees
+                try {
+                    fees = await previewRoute({ ...order, quote: current })
+                } catch (err) {
+                    if (!payInUsdt || err.code !== 'need_native' || !(await swapFeeInUsdt(wallet))) throw err
+                    await payGasless()
+                    return
+                }
                 if (Date.now() - current.at > OLD) throw new Error('This quote expired while checking fees. Check the latest quote.')
                 if (gasMode) checkGasCoverage({ target: preset.gas, quote: current, fees, nativeHave: currentNative(from.network) })
                 setReviewed({ ...order, quote: current, fees, loss: currentLoss, gasTarget: gasMode ? preset.gas : null })
@@ -361,6 +435,7 @@ function SwapPage({ wallet, networks, allNetworks, keyring, balances, prices, pr
                     </div>
                     {gasMode && <GasSwapSummary gas={gas} network={to.network} decimals={to.decimals} source={{ symbol: labelOf(from.symbol), decimals: from.decimals }} slippage={slippage} edited={entered !== null} locked disabled={reading} onCalculate={() => { setEntered(null); gas.recalculate() }} />}
                     {(problem || noFee) && <p className={styles.notice}><InfoIcon />{problem || upfrontMessage}</p>}
+                    {kept !== null && native && amount === have - kept && !problem && <p className={form.hint}>{shortAmount(kept, from.decimals)} {from.network.native} kept for the network fee</p>}
                     {!problem && !noFee && warning}
                     {error && <p className={form.error}>{error}</p>}
                     {quote && (
@@ -368,15 +443,15 @@ function SwapPage({ wallet, networks, allNetworks, keyring, balances, prices, pr
                             <div><dt>Rate</dt><dd>1 {labelOf(from.symbol)} ≈ {shortNumber(rate)} {labelOf(to.symbol)}</dd></div>
                             <div><dt>Time</dt><dd>{timeText(quote.seconds)}</dd></div>
                             <div><dt>Swap service</dt><dd>{services[quote.engine]}</dd></div>
+                            {usdtMode && <div><dt>Network fee</dt><dd>{shortAmount(usdtFeeNow, from.decimals)} USDT (paid in USDT)</dd></div>}
                         </dl>
                     )}
                     <div className={styles.slider} data-disabled={gasMode} style={{ '--share': `${share}%` }}>
                         {gasMode && amount && <span className={styles.shareValue}>{shortNumber(share)}% of balance</span>}
                         <input type="range" min="0" max="100" step={gasMode ? 'any' : '1'} value={share} disabled={gasMode || have === 0n} aria-label="Share of your balance" aria-valuetext={gasMode ? `${shortNumber(share)}% of balance` : undefined} onChange={(e) => {
-                            const part = Number(e.target.value)
-                            changeAmount(part === 0 ? '' : fullAmount((have * BigInt(part)) / 100n, from.decimals))
+                            chooseShare(Number(e.target.value))
                         }} />
-                        <div className={styles.marks}>{marks.map((mark) => <button key={mark} type="button" disabled={gasMode || have === 0n} onClick={() => changeAmount(mark === 0 ? '' : fullAmount((have * BigInt(mark)) / 100n, from.decimals))}>{mark === 100 ? 'Max' : `${mark}%`}</button>)}</div>
+                        <div className={styles.marks}>{marks.map((mark) => <button key={mark} type="button" disabled={gasMode || have === 0n} onClick={() => chooseShare(mark)}>{mark === 100 ? 'Max' : `${mark}%`}</button>)}</div>
                     </div>
                 </fieldset>
                 {!own && <p className={form.hint}>This wallet still needs an address for {to.network.name}.</p>}

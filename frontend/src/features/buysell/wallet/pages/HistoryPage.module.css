@@ -36,13 +36,26 @@
 .older:disabled { cursor: default; }
 .page h3, .peer small, .details dt, .page p { color: var(--text-muted); }
 .page h3 { margin: 18px 0 6px; font-size: 14px; font-weight: 500; }
-.row { width: 100%; display: grid; grid-template-columns: 40px minmax(0,1fr) auto; gap: 10px; align-items: center; text-align: left; min-height: 60px; padding: 6px 2px; }
+.row { width: 100%; display: grid; grid-template-columns: 40px minmax(0,1fr) auto; gap: 12px; align-items: center; text-align: left; min-height: 64px; padding: 8px 8px; border-radius: 14px; }
 .row:hover { background: var(--surface); }
+.pairLogo { position: relative; width: 40px; height: 40px; }
+.pairLogo > :first-child { position: absolute; top: 0; left: 0; }
+.pairLogo > :last-child { position: absolute; right: 0; bottom: 0; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
 .peer { display: grid; gap: 4px; min-width: 0; }
-.peer strong { font-weight: 550; }
-.peer small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.amount, .credit { text-align: right; max-width: 15ch; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.amount small { display: block; color: var(--text-muted); }
+.peer strong { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 15px; }
+.peer small { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+.kind { display: inline-grid; flex-shrink: 0; place-items: center; width: 20px; height: 20px; border-radius: 50%; }
+.kind svg { width: 13px; height: 13px; stroke-width: 2.4; }
+.receive { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
+.send { background: color-mix(in srgb, #E8833A 18%, transparent); color: #E8833A; }
+.swap { background: var(--accent-soft); color: var(--accent); }
+.permission { background: var(--surface-strong); color: var(--text-muted); }
+.status { flex-shrink: 0; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 1.5; }
+.status.pending { background: color-mix(in srgb, #E5A50A 18%, transparent); color: #B7830A; }
+:global(:root[data-theme="dark"]) .status.pending { color: #F0B429; }
+.status.failed { background: var(--danger-soft); color: var(--danger); text-decoration: none; }
+.amount { display: grid; justify-items: end; gap: 3px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 15px; }
+.amount > :nth-child(2) { font-size: 13px; font-weight: 550; }
 .credit { color: var(--success); }
 .failed { color: var(--text-muted); text-decoration: line-through; }
 .details { margin: 12px 0; }

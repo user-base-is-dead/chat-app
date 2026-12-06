@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Version,
     [Parameter(Mandatory = $true)][string]$Notes,
     [string]$LanHost = '192.168.31.73',
-    [ValidateRange(1, 65535)][int]$ApiPort = 8080,
+    [ValidateRange(1, 65535)][int]$ApiPort = 5173,
     [int]$MinimumVersionCode = 0,
     [switch]$Required
 )
@@ -23,8 +23,11 @@ $Aapt = Join-Path $Tools.FullName 'aapt.exe'
 $Signer = Join-Path $Tools.FullName 'apksigner.bat'
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 
+$OutputEncoding = New-Object Text.UTF8Encoding $false
+$env:PGCLIENTENCODING = 'UTF8'
+
 function Invoke-Sql($query) {
-    $result = & (Pg 'psql') -h $DbHost -p $DbPort -U $DbUser -d $DbName -Atc $query
+    $result = $query | & (Pg 'psql') -h $DbHost -p $DbPort -U $DbUser -d $DbName -At -v ON_ERROR_STOP=1
     if ($LASTEXITCODE -ne 0) { throw "Database query failed: $query" }
     $result
 }
@@ -76,12 +79,12 @@ if ($PreviousFile -and (Test-Path $PreviousFile)) {
     if ($old -ne $new) { throw "Signing key differs from the last release. Phones would refuse the update. Nothing was published." }
 }
 
-Copy-Item $Staged $Target
 $url = "$ApiUrl/v1/app/download/$Name"
 $safeNotes = $Notes.Replace("'", "''")
-Invoke-Sql "insert into app_releases (platform, version_code, version_name, notes, download_url) values ('android', $Code, '$Version', '$safeNotes', '$url')" | Out-Null
 
 try {
+    Copy-Item $Staged $Target
+    Invoke-Sql "insert into app_releases (platform, version_code, version_name, notes, download_url) values ('android', $Code, '$Version', '$safeNotes', '$url')" | Out-Null
     $live = $null
     foreach ($wait in 1..8) {
         Start-Sleep -Seconds 2

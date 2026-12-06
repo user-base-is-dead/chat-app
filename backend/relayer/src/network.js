@@ -20,6 +20,8 @@ if (!network) throw new Error('CIVENTH_WALLET_NETWORK must be testnet or mainnet
 
 const hosts = process.env.CIVENTH_WALLET_RPC ? [process.env.CIVENTH_WALLET_RPC] : network.hosts
 
+export const SWAP_ROUTER = '0x6131B5fae19EA4f9D964eAc0408E4408b66337b5'
+
 export const ACCOUNT_CODE = '0xe6Cae83BdE06E4c305530e199D7217f42808555B'
 
 export const chain = defineChain({

@@ -96,6 +96,11 @@ drogon::Task<RelayerReply> RelayerClient::send(Json::Value body)
     co_return co_await request(drogon::Post, "/send", compact(body), nullptr);
 }
 
+drogon::Task<RelayerReply> RelayerClient::swap(Json::Value body)
+{
+    co_return co_await request(drogon::Post, "/swap", compact(body), nullptr);
+}
+
 drogon::Task<RelayerReply> RelayerClient::sentHash(std::string opHash)
 {
     co_return co_await request(drogon::Get, "/sent/" + opHash, "", nullptr);

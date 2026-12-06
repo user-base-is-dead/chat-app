@@ -3,11 +3,12 @@ import Spinner from '../../../../components/Spinner/Spinner'
 import styles from './HistoryPage.module.css'
 import CoinLogo from '../components/CoinLogo'
 import ScreenHeader from '../components/ScreenHeader'
-import { fullAmount, shortAddress } from '../crypto/amounts'
+import { fullAmount, shortAddress, shortAmount } from '../crypto/amounts'
 import { coinOf, labelOf } from '../crypto/coins'
 import { addressOn, transferLink } from '../crypto/networks'
 import { services } from '../crypto/routes'
 import HistoryExport from '../components/HistoryExport'
+import { ReceiveIcon, SendOutIcon, ShieldIcon, SwapIcon } from '../components/WalletIcons'
 import { useHistory } from '../useHistory'
 
 const dateLabel = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
@@ -17,6 +18,20 @@ function units(item, raw, asset = item.asset, chainId = item.chainId) {
     if (raw == null) return 'Unavailable'
     return coin ? fullAmount(BigInt(raw), coin.decimals) + ' ' + labelOf(asset) : `${raw} base units (${labelOf(asset)})`
 }
+
+function shortUnits(raw, asset, chainId) {
+    const coin = coinOf(chainId, asset)
+    if (raw == null) return ''
+    return coin ? `${shortAmount(BigInt(raw), coin.decimals)} ${labelOf(asset)}` : labelOf(asset)
+}
+
+function kindOf(item) {
+    if (isSwap(item)) return 'swap'
+    if (item.type === 'approve') return 'permission'
+    return item.direction === 'in' ? 'receive' : 'send'
+}
+
+const kindIcons = { swap: SwapIcon, permission: ShieldIcon, receive: ReceiveIcon, send: SendOutIcon }
 
 const statusNames = { pending: 'Pending', done: 'Completed', failed: 'Failed' }
 
@@ -39,12 +54,12 @@ function arrivalOf(item) {
 }
 
 function hintOf(item, networks) {
-    if (item.type !== 'bridge' && item.status !== 'done') return `${statusNames[item.status] ?? item.status} · ${plainHint(item, networks)}`
-    return plainHint(item, networks)
+    if (item.type === 'bridge') return `${labelOf(item.asset)} → ${labelOf(item.toAsset)} · ${networks.find(network => network.chainId === item.toChainId)?.name ?? 'another network'} · ${arrivalOf(item)}`
+    if (item.type === 'swap') return `${labelOf(item.asset)} → ${labelOf(item.toAsset)}`
+    return plainHint(item)
 }
 
-function plainHint(item, networks) {
-    if (item.type === 'bridge') return `To ${networks.find(network => network.chainId === item.toChainId)?.name ?? 'another network'} · ${arrivalOf(item)}`
+function plainHint(item) {
     if (item.type === 'swap') return `To: ${labelOf(item.toAsset)}`
     if (item.type === 'approve') return `For swapping ${labelOf(item.asset)}`
     return `${item.direction === 'in' ? 'From' : 'To'}: ${item.peer ? shortAddress(item.peer) : 'Unknown'}`
@@ -129,10 +144,23 @@ export default function HistoryPage({ wallet, networks, allNetworks = networks, 
         <div className={styles.activity} aria-busy={!ready && !error}>
             {[...days].map(([day, rows]) => <section key={day}><h3>{day}</h3>{rows.map(item => {
                 const incoming = item.direction === 'in'
+                const kind = kindOf(item)
+                const KindIcon = kindIcons[kind]
+                const failed = item.status === 'failed'
+                const status = item.status === 'pending' || failed ? item.status : ''
+                const target = networkOf({ chainId: item.toChainId || item.chainId })
                 return <button className={styles.row} type="button" key={item.id} onClick={() => setOpened(item)}>
-                    <CoinLogo symbol={item.asset} network={networkOf(item)} size={40} />
-                    <span className={styles.peer}><strong>{titleOf(item)}</strong><small>{hintOf(item, allNetworks)}</small></span>
-                    <span className={item.status === 'failed' ? `${styles.amount} ${styles.failed}` : incoming ? styles.credit : styles.amount}>{item.type === 'approve' ? '' : `${incoming ? '+' : '−'}${units(item, item.amount)}`}{isSwap(item) && item.status !== 'failed' && <small>+{units(item, item.toAmount, item.toAsset, item.toChainId || item.chainId)}</small>}</span>
+                    {kind === 'swap'
+                        ? <span className={styles.pairLogo}><CoinLogo symbol={item.asset} size={28} /><CoinLogo symbol={item.toAsset} network={target} size={28} /></span>
+                        : <CoinLogo symbol={item.asset} network={networkOf(item)} size={40} />}
+                    <span className={styles.peer}>
+                        <strong><span className={`${styles.kind} ${styles[kind]}`}><KindIcon /></span>{titleOf(item)}</strong>
+                        <small>{status && <span className={`${styles.status} ${styles[status]}`}>{statusNames[status]}</span>}{hintOf(item, allNetworks)}</small>
+                    </span>
+                    <span className={failed ? `${styles.amount} ${styles.failed}` : incoming ? `${styles.amount} ${styles.credit}` : styles.amount}>
+                        {item.type !== 'approve' && <span>{incoming ? '+' : '−'}{shortUnits(item.amount, item.asset, item.chainId)}</span>}
+                        {isSwap(item) && !failed && <span className={styles.credit}>+{shortUnits(item.toAmount, item.toAsset, item.toChainId || item.chainId)}</span>}
+                    </span>
                 </button>
             })}</section>)}
             {error && <p role="alert">{error}</p>}

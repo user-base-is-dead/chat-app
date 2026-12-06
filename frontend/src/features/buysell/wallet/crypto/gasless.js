@@ -5,7 +5,7 @@ import { getFee } from '../api/wallets'
 import { shortAmount } from './amounts'
 import { coinOf } from './coins'
 
-const ACCOUNT_CODE = '0xe6Cae83BdE06E4c305530e199D7217f42808555B'
+export const ACCOUNT_CODE = '0xe6Cae83BdE06E4c305530e199D7217f42808555B'
 const MAX_FEE = 6n * 10n ** 18n
 const accountAbi = parseAbi(['function executeBatch((address target, uint256 value, bytes data)[] calls)'])
 
@@ -71,7 +71,7 @@ export async function prepareGasless({ wallet, network, coins, recipient, amount
     }
 }
 
-async function signApproval(prepared, account) {
+export async function signApproval(prepared, account) {
     const { r, s, yParity, nonce } = await account.signAuthorization({
         contractAddress: ACCOUNT_CODE,
         chainId: prepared.chainId,

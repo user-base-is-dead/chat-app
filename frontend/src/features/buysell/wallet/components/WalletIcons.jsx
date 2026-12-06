@@ -12,6 +12,10 @@ export function SwapIcon() {
     return <svg width="22" height="22" viewBox="0 0 24 24" {...line}><path d="M4 9h15M15 5l4 4-4 4M20 15H5M9 19l-4-4 4-4" /></svg>
 }
 
+export function ShieldIcon() {
+    return <svg width="22" height="22" viewBox="0 0 24 24" {...line}><path d="M12 3.5 5 6.5v5c0 4.2 2.900 7.600 7 9 4.100-1.400 7-4.800 7-9v-5l-7-3ZM9 12l2.200 2.200L15.500 10" /></svg>
+}
+
 export function KeyIcon() {
     return <svg width="22" height="22" viewBox="0 0 24 24" {...line}><circle cx="8" cy="15.5" r="4" /><path d="m11 12.5 8-8M16 7.5l2.5 2.5M13.5 10l2 2" /></svg>
 }

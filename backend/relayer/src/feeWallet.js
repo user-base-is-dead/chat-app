@@ -27,11 +27,12 @@ async function sendNow(op, call) {
     if (!ready) throw new Refused('empty', 'Transfers are paused right now. Try again later.')
     const pending = await client.getTransactionCount({ address: account.address, blockTag: 'pending' })
     const nonce = Math.max(pending, nextNonce)
+    const { gas, ...rest } = call
     const signed = await wallet.signTransaction({
-        ...call,
+        ...rest,
         type: call.authorizationList ? 'eip7702' : 'eip1559',
         nonce,
-        gas: GAS_LIMIT,
+        gas: gas ?? GAS_LIMIT,
         maxFeePerGas: gasPrice,
         maxPriorityFeePerGas: gasPrice,
         value: 0n,

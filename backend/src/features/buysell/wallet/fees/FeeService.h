@@ -16,8 +16,9 @@ namespace features::buysell::wallet
 class FeeService
 {
   public:
-    drogon::Task<Json::Value> quote(int64_t userId, Wallet wallet, std::string recipient);
+    drogon::Task<Json::Value> quote(int64_t userId, Wallet wallet, std::string recipient, bool swap);
     drogon::Task<Transfer> send(int64_t userId, Wallet wallet, Json::Value body);
+    drogon::Task<Transfer> swap(int64_t userId, Wallet wallet, Json::Value body);
 
   private:
     struct ChainState
@@ -28,7 +29,8 @@ class FeeService
         int64_t operationNonce;
     };
 
-    drogon::Task<ChainState> chainState(std::string address);
+    drogon::Task<ChainState> chainState(std::string address, bool swap);
+    drogon::Task<Transfer> relay(Wallet wallet, Transfer transfer, Json::Value order, int64_t operationNonce, bool swap);
     drogon::Task<bool> isOwnWallet(int64_t userId, std::string recipient);
 
     WalletRepository wallets_;

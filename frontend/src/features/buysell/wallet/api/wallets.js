@@ -160,6 +160,15 @@ export async function getFee(walletId, recipient) {
     return fee.ready ? { ...fee, networkFee: BigInt(fee.networkFee), serviceFee: BigInt(fee.serviceFee) } : fee
 }
 
+export async function getSwapFee(walletId) {
+    const fee = await authorized(`/wallets/${walletId}/fee`, { ...PAYMENT_TIMEOUT, method: 'POST', body: { use: 'swap' } })
+    return fee.ready ? { ...fee, networkFee: BigInt(fee.networkFee) } : fee
+}
+
+export function sendGaslessSwap(walletId, swap) {
+    return authorized(`/wallets/${walletId}/gasless-swap`, { ...PAYMENT_TIMEOUT, method: 'POST', body: swap })
+}
+
 export function sendGasless(walletId, transfer) {
     return authorized(`/wallets/${walletId}/gasless`, { ...PAYMENT_TIMEOUT, method: 'POST', body: transfer })
 }

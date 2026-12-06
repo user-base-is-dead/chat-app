@@ -1,10 +1,13 @@
 import { concatHex, encodeFunctionData, erc20Abi, getAddress, isAddress, isHex, parseAbi, recoverAddress } from 'viem'
 import { entryPoint08Abi, entryPoint08Address, getUserOperationHash, toPackedUserOperation } from 'viem/account-abstraction'
 import { hashAuthorization } from 'viem/utils'
-import { ACCOUNT_CODE, client, network } from './network.js'
+import { ACCOUNT_CODE, client, network, SWAP_ROUTER } from './network.js'
 
 const accountAbi = parseAbi(['function executeBatch((address target, uint256 value, bytes data)[] calls)'])
 const DELEGATED_CODE = concatHex(['0xef0100', ACCOUNT_CODE]).toLowerCase()
+const TRANSFER_GAS = { call: 200000n, check: 900000n, send: 700000n }
+const SWAP_GAS = { call: 750000n, check: 900000n, send: 900000n }
+const MAX_SWAP_DATA = 48000
 
 export class Refused extends Error {
     constructor(code, message) {
@@ -31,11 +34,36 @@ function transferCall(recipient, amount) {
     }
 }
 
+function approveCall(spender, amount) {
+    return {
+        target: network.usdt,
+        value: 0n,
+        data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [spender, amount] }),
+    }
+}
+
+function swapData(value) {
+    if (!isHex(value) || value.length < 10 || value.length > MAX_SWAP_DATA || value.length % 2 !== 0) throw new Refused('invalid', 'Swap is not valid')
+    return value.toLowerCase()
+}
+
 export function buildOperation(body, collector) {
-    if (!isHex(body.signature) || body.signature.length !== 132) throw new Refused('invalid', 'Signature is not valid')
     const amount = quantity(body.amount)
     const fee = quantity(body.fee)
     const recipient = address(body.recipient)
+    return signedOperation(body, [transferCall(recipient, amount), transferCall(collector, fee)], amount + fee, TRANSFER_GAS)
+}
+
+export function buildSwapOperation(body, collector) {
+    const amount = quantity(body.amount)
+    const fee = quantity(body.fee)
+    if (amount <= 0n || fee <= 0n) throw new Refused('invalid', 'Amount is not valid')
+    const calls = [approveCall(SWAP_ROUTER, amount), { target: SWAP_ROUTER, value: 0n, data: swapData(body.data) }, transferCall(collector, fee)]
+    return signedOperation(body, calls, amount + fee, SWAP_GAS)
+}
+
+function signedOperation(body, calls, total, gas) {
+    if (!isHex(body.signature) || body.signature.length !== 132) throw new Refused('invalid', 'Signature is not valid')
     const operation = {
         sender: address(body.sender),
         nonce: quantity(body.nonce),
@@ -44,9 +72,9 @@ export function buildOperation(body, collector) {
         callData: encodeFunctionData({
             abi: accountAbi,
             functionName: 'executeBatch',
-            args: [[transferCall(recipient, amount), transferCall(collector, fee)]],
+            args: [calls],
         }),
-        callGasLimit: 200000n,
+        callGasLimit: gas.call,
         verificationGasLimit: 150000n,
         preVerificationGas: 0n,
         maxFeePerGas: 0n,
@@ -61,7 +89,7 @@ export function buildOperation(body, collector) {
         userOperation: operation,
     })
     if (hash !== body.op) throw new Refused('invalid', 'The signed transfer does not match')
-    return { operation, hash, total: amount + fee }
+    return { operation, hash, total, gas }
 }
 
 async function readAuthorization(body, sender) {
@@ -79,7 +107,7 @@ async function readAuthorization(body, sender) {
     return authorization
 }
 
-export async function checkOperation(body, { operation, total }, feeWallet) {
+export async function checkOperation(body, { operation, total, gas }, feeWallet) {
     const [code, balance] = await Promise.all([
         client.getCode({ address: operation.sender }),
         client.readContract({ address: network.usdt, abi: erc20Abi, functionName: 'balanceOf', args: [operation.sender] }),
@@ -98,12 +126,12 @@ export async function checkOperation(body, { operation, total }, feeWallet) {
             account: feeWallet,
             to: entryPoint08Address,
             data,
-            gas: 900000n,
+            gas: gas.check,
             stateOverride: delegated ? undefined : [{ address: operation.sender, code: DELEGATED_CODE }],
         })
     } catch (error) {
         console.warn('operation refused by the network', error.shortMessage ?? error.message)
         throw new Refused('rejected', 'The network rejected this transfer')
     }
-    return { to: entryPoint08Address, data, authorizationList }
+    return { to: entryPoint08Address, data, authorizationList, gas: gas.send }
 }
