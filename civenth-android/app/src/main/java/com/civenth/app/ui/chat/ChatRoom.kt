@@ -27,6 +27,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 private const val TYPING_SEND_GAP = 3_000L
@@ -78,6 +80,7 @@ class ChatRoom(
     private val played = mutableSetOf<String>()
     private var searchJob: Job? = null
     private val asked = mutableSetOf<String>()
+    private val latestLock = Mutex()
 
     val isChannel = opened.kind == "channel"
     val postStats = mutableStateMapOf<String, PostStats>()
@@ -466,7 +469,8 @@ class ChatRoom(
         hasMore = list.size == MESSAGE_PAGE_SIZE
     }
 
-    private suspend fun showLatest() {
+    private suspend fun showLatest() = latestLock.withLock {
+        if (!hasNewer) return@withLock
         val list = repository.messagesBefore(chatId)
         messages = list.map(::toMessage).sortedBy { it.number }
         hasMore = list.size == MESSAGE_PAGE_SIZE

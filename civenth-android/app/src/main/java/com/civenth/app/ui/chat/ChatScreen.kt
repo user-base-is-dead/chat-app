@@ -83,6 +83,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -140,6 +141,7 @@ import com.civenth.app.ui.theme.Panel
 import com.civenth.app.ui.theme.DoodleInk
 import com.civenth.app.ui.theme.Stage
 import com.civenth.app.ui.theme.bouncySpring
+import com.civenth.app.ui.theme.motionEnabled
 import com.civenth.app.ui.theme.softSpring
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -159,6 +161,19 @@ private val HeaderSpace = 74.dp
 private val PinnedSpace = 60.dp
 private val PinnedTop = 72.dp
 private const val JUMP_NEAR = 10
+private const val MESSAGE_MOTION_WINDOW = 650L
+
+private class MessageListPosition {
+    var keys: List<String> = emptyList()
+    var sends = 0
+    var jump: Jump? = null
+}
+
+private data class MessageArrival(
+    val follow: Boolean,
+    val entranceKeys: Set<String>,
+    val jumping: Boolean,
+)
 
 private sealed interface Confirm {
     data class DeleteMessage(val message: Message) : Confirm
@@ -241,13 +256,12 @@ fun ChatScreen(
     val canModerateComments = channel && (chat.role == "owner" || chat.role == "admin")
     var postDraft by remember(room) { mutableStateOf<PostDraft?>(null) }
     var inputClear by remember(room) { mutableStateOf(0) }
+    var posted by remember(room) { mutableStateOf(0) }
     val focusManager = LocalFocusManager.current
     val inputFocus = remember(room) { FocusRequester() }
     val canType = if (chat.isRoom) chat.canSend else chat.status != "request" && chat.status != "restricted" && !chat.peerDeleted && !chat.peerDisabled
-    val sameSide: (Message?, Message) -> Boolean = { other, message ->
-        !channel && other != null && other.mine == message.mine && (message.mine || other.senderId == message.senderId)
-    }
     val messages = room.messages
+    val motion = motionEnabled()
     val flat = !channel
     val rows = remember(messages, room.unreadFromId, channel, flat) {
         buildList<ListRow> {
@@ -261,9 +275,10 @@ fun ChatScreen(
                 add(
                     MessageRow(
                         message = message,
-                        groupStart = !sameSide(previous, message),
-                        groupEnd = !sameSide(next, message),
-                        firstOfSender = !sameSide(previous, message),
+                        groupStart = channel || !joins(previous, message),
+                        groupEnd = channel || next == null || !joins(message, next) ||
+                            next.id == room.unreadFromId || next.replyTo != null,
+                        firstOfSender = channel,
                         runStart = !joins(previous, message) || message.id == room.unreadFromId || message.replyTo != null,
                     ),
                 )
@@ -284,7 +299,6 @@ fun ChatScreen(
     var inputMode by remember(room) { mutableStateOf<InputMode?>(null) }
     var draft by remember(room) { mutableStateOf<InputDraft?>(null) }
     var forwarding by remember(room) { mutableStateOf<List<Message>?>(null) }
-    var holdBottom by remember(room) { mutableStateOf(false) }
     var chatSearchOpen by remember(room) { mutableStateOf(false) }
     val canDeleteMessage: (Message) -> Boolean = { message ->
         message.mine || !chat.isRoom ||
@@ -392,13 +406,43 @@ fun ChatScreen(
         flashId = null
     }
 
-    LaunchedEffect(room.sentCount) {
-        if (room.sentCount > 0) listState.scrollToItem(0)
+    val history = remember(room) { MessageListPosition().apply { sends = room.sentCount } }
+    val messageKeys = remember(messages) { messages.map { it.key } }
+    val newest = messages.lastOrNull()
+    val jump = room.jump
+    var stick by remember(room) { mutableStateOf(false) }
+    val bottomTolerance = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val append = remember(messageKeys, jump) {
+        val before = history.keys
+        val atBottom = listState.firstVisibleItemIndex == 0 &&
+            listState.firstVisibleItemScrollOffset <= bottomTolerance
+        val localSend = room.sentCount != history.sends
+        val jumping = jump != history.jump
+        val liveAppend = positioned && newest?.live == true && !jumping &&
+            messageKeys.size > before.size && before.indices.all { before[it] == messageKeys[it] }
+        val entering = when {
+            liveAppend && (atBottom || localSend) -> messageKeys.drop(before.size).toSet()
+            localSend -> messages.takeLastWhile { it.temp && it.live }.map { it.key }.toSet()
+            else -> emptySet()
+        }
+        MessageArrival(liveAppend && atBottom && !stick, entering, jumping)
     }
-
+    SideEffect {
+        history.keys = messageKeys
+        history.jump = jump
+    }
+    var playPlacement by remember(messageKeys, jump) { mutableStateOf(append.follow) }
+    var playEntrance by remember(messageKeys, jump) { mutableStateOf(append.entranceKeys.isNotEmpty()) }
+    LaunchedEffect(messageKeys, jump) {
+        if (playPlacement || playEntrance) {
+            delay(MESSAGE_MOTION_WINDOW)
+            playPlacement = false
+            playEntrance = false
+        }
+    }
+    val placement = remember { softSpring(IntOffset.VisibilityThreshold) }
     LaunchedEffect(room.jump) {
         val jump = room.jump ?: return@LaunchedEffect
-        if (jump.reloaded) holdBottom = true
         withFrameNanos { }
         val target = currentRows.indexOfFirst { (it as? MessageRow)?.message?.id == jump.messageId }
         if (target < 0) return@LaunchedEffect
@@ -408,23 +452,19 @@ fun ChatScreen(
         if (flashId == jump.messageId) flashId = null
     }
 
-    var newestShown by remember(room) { mutableStateOf<String?>(null) }
-    var stick by remember(room) { mutableStateOf(false) }
-    LaunchedEffect(messages.lastOrNull()?.key) {
-        val newest = messages.lastOrNull()?.key ?: return@LaunchedEffect
-        val previous = newestShown
-        newestShown = newest
-        if (newest == previous) return@LaunchedEffect
-        if (holdBottom) {
-            holdBottom = false
-            return@LaunchedEffect
+    LaunchedEffect(newest?.key, room.sentCount, jump) {
+        if (newest == null) return@LaunchedEffect
+        val localSend = room.sentCount != history.sends
+        history.sends = room.sentCount
+        if (!localSend && !append.follow && (!stick || append.jumping)) return@LaunchedEffect
+        withFrameNanos { }
+        withFrameNanos { }
+        if (!positioned || !motion || stick) {
+            listState.scrollToItem(0)
+        } else {
+            if (localSend && listState.firstVisibleItemIndex > JUMP_NEAR) listState.scrollToItem(JUMP_NEAR)
+            listState.animateScrollToItem(0)
         }
-        val wasAtBottom = stick || previous == null ||
-            listState.firstVisibleItemIndex <= 1 ||
-            listState.layoutInfo.visibleItemsInfo.any { it.key == previous }
-        if (!wasAtBottom) return@LaunchedEffect
-        if (!stick && !positioned && currentRows.contains(UnreadRow)) return@LaunchedEffect
-        if (stick || previous == null || !positioned) listState.scrollToItem(0) else listState.animateScrollToItem(0)
         if (!room.hasNewer) stick = false
     }
 
@@ -544,7 +584,7 @@ fun ChatScreen(
                             },
                         ),
                 ) {
-                    items(rows, key = { row -> row.key }) { row ->
+                        items(rows, key = { row -> row.key }) { row ->
                         when (row) {
                             UnreadRow -> UnreadLine()
                             is DayRow -> {
@@ -559,11 +599,14 @@ fun ChatScreen(
                             }
                             is MessageRow -> {
                                 val message = row.message
-                                val animateIn = remember(message.key) { room.shouldPlay(message) }
+                                val animateIn = remember(message.key) {
+                                    room.shouldPlay(message) && playEntrance && message.key in append.entranceKeys
+                                }
+                                val animateCorner = motion && playPlacement && !stick
                                 Box(
                                     modifier = Modifier.animateItem(
                                         fadeInSpec = null,
-                                        placementSpec = null,
+                                        placementSpec = if (animateCorner) placement else null,
                                     ),
                                 ) {
                                 if (flat) {
@@ -573,6 +616,11 @@ fun ChatScreen(
                                         focused = message.id == flashId,
                                         selfName = selfName,
                                         actions = { actionsFor(message) },
+                                        animateIn = motion && animateIn,
+                                        animateCorner = animateCorner,
+                                        end = row.groupEnd,
+                                        showStatus = !chat.isRoom,
+                                        read = !message.temp && message.number <= room.peerReadId,
                                         peerName = if (chat.isRoom) "" else chat.name,
                                         peerPhoto = if (chat.isRoom) "" else chat.photo,
                                         nameColor = nameColors[message.senderId],
@@ -590,7 +638,8 @@ fun ChatScreen(
                                     read = !message.temp && message.number <= room.peerReadId,
                                     groupStart = row.groupStart,
                                     groupEnd = row.groupEnd,
-                                    animateIn = animateIn,
+                                    animateIn = motion && animateIn,
+                                    animateCorner = animateCorner,
                                     focused = message.id == flashId,
                                     showSender = channel || (chat.kind == "group" && !message.mine),
                                     channelName = if (channel) chat.name else null,
@@ -719,6 +768,7 @@ fun ChatScreen(
                         onCamera = { Toast.makeText(context, "Camera coming soon", Toast.LENGTH_SHORT).show() },
                         placeholder = if (channel) "Broadcast" else "Message",
                         clearKey = inputClear,
+                        posted = posted,
                         strip = inputMode?.let { mode -> { InputStrip(mode, nameOf(mode.message), onClose = closeMode) } },
                         draft = draft,
                     )
@@ -909,7 +959,7 @@ fun ChatScreen(
                 val editing = draft.messageId
                 if (editing != null) room.editPost(editing, text, switches)
                 else {
-                    inputClear += 1
+                    posted += 1
                     room.send(text, switches)
                 }
             },

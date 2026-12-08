@@ -72,6 +72,11 @@ import com.civenth.app.ui.theme.Danger
 import com.civenth.app.ui.theme.Ink
 import com.civenth.app.ui.theme.InkMuted
 import com.civenth.app.ui.theme.Panel
+import com.civenth.app.ui.theme.failedStatusShake
+import com.civenth.app.ui.theme.messageEntrance
+import com.civenth.app.ui.theme.movingCorner
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.foundation.layout.Spacer
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -148,6 +153,11 @@ fun GroupMessage(
     focused: Boolean,
     selfName: String,
     actions: () -> List<MessageAction>,
+    animateIn: Boolean,
+    animateCorner: Boolean,
+    end: Boolean,
+    showStatus: Boolean,
+    read: Boolean,
     selfPhoto: String = "",
     peerName: String = "",
     peerPhoto: String = "",
@@ -182,13 +192,20 @@ fun GroupMessage(
     val name = if (mine) selfName else message.senderName.ifEmpty { peerName.ifEmpty { "Deleted Account" } }
     val photo = if (mine) selfPhoto else peerPhoto
     val failed = mine && message.state == SendState.Failed
+    val corner = movingCorner(if (end) 12.dp else 3.dp, animateCorner && showStatus && mine)
+    val shape = remember(corner) {
+        val round = CornerSize(12.dp)
+        RoundedCornerShape(round, round, corner, round)
+    }
+    val ownRow = Chroma.copy(alpha = 0.065f)
     val faded by animateFloatAsState(if (mine && message.state != SendState.Sent) 0.45f else 1f, tween(220), label = "faded")
     val time = remember(message.createdAt) { formatDateTime(message.createdAt) }
     val body = withEdited(message.text, message.editedAt != null, InkMuted)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = if (start) 17.dp else 0.dp),
+            .padding(top = if (start) 17.dp else 0.dp)
+            .messageEntrance(animateIn, mine),
     ) {
         SwipeReply(enabled = onSwipeReply != null && !selecting, onReply = { onSwipeReply?.invoke() }) {
             Column(
@@ -200,6 +217,9 @@ fun GroupMessage(
                         else -> Color.Transparent
                     })
                     .drawBehind {
+                        if (showStatus && mine && !selected && !focused) {
+                            drawOutline(shape.createOutline(size, layoutDirection, this), ownRow)
+                        }
                         if (shadow.value > 0f) drawRect(shadowColor.copy(alpha = shadow.value))
                     }
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
@@ -272,7 +292,20 @@ fun GroupMessage(
                                 lineHeight = 26.sp,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
-                            if (failed) Box(modifier = Modifier.padding(bottom = 2.dp)) { FailedMark { menuOpen = true } }
+                            if (mine && showStatus) {
+                                val statusModifier = Modifier.padding(bottom = 4.dp)
+                                StatusMark(
+                                    message.state,
+                                    read,
+                                    if (failed) statusModifier.clickable { menuOpen = true } else statusModifier,
+                                )
+                            } else if (mine) {
+                                Box(modifier = Modifier.failedStatusShake(failed)) {
+                                    if (failed) Box(modifier = Modifier.padding(bottom = 2.dp)) {
+                                        FailedMark { menuOpen = true }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

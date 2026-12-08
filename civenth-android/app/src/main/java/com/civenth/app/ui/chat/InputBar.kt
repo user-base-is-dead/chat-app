@@ -4,8 +4,10 @@ import com.civenth.app.ui.theme.SoftShadow
 import androidx.compose.ui.draw.shadow
 import android.icu.text.BreakIterator
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +52,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -64,6 +68,7 @@ import com.civenth.app.ui.theme.Ink
 import com.civenth.app.ui.theme.InkMuted
 import com.civenth.app.ui.theme.Panel
 import com.civenth.app.ui.theme.bouncySpring
+import com.civenth.app.ui.theme.motionEnabled
 import com.civenth.app.ui.theme.pressScale
 import com.civenth.app.ui.theme.softSpring
 import kotlinx.coroutines.flow.first
@@ -85,6 +90,11 @@ private val PanelStart = 300.dp
 private val PanelFloor = 150.dp
 private val PanelMax = 520.dp
 private val PanelWithKeyboard = 240.dp
+private val MessageTextStyle = TextStyle(fontSize = 17.5.sp, lineHeight = 23.sp)
+
+private class SentText(val text: String) {
+    val fade = Animatable(0f)
+}
 
 private fun TextFieldValue.replaced(start: Int, end: Int, text: String): TextFieldValue {
     val at = start + text.length
@@ -110,6 +120,7 @@ fun InputBar(
     onAttach: () -> Unit,
     placeholder: String = "Message",
     clearKey: Int = 0,
+    posted: Int = 0,
     strip: (@Composable () -> Unit)? = null,
     draft: InputDraft? = null,
     onMic: (() -> Unit)? = null,
@@ -144,6 +155,32 @@ fun InputBar(
     val sendSource = remember { MutableInteractionSource() }
     val showSend = ready || onMic == null
     val sendTurn by animateFloatAsState(if (showSend) 0f else 1f, bouncySpring(), label = "sendTurn")
+    val motion = motionEnabled()
+    var departure by remember { mutableStateOf<SentText?>(null) }
+    val nudge = remember { Animatable(0f) }
+    var sentCount by remember { mutableStateOf(0) }
+    var lastPosted by remember { mutableStateOf(posted) }
+    fun finishSend() {
+        departure = if (motion) SentText(value.text) else null
+        if (motion) sentCount += 1
+        value = TextFieldValue("")
+    }
+    LaunchedEffect(posted) {
+        if (posted != lastPosted) {
+            lastPosted = posted
+            if (value.text.isNotBlank()) finishSend()
+        }
+    }
+    LaunchedEffect(departure) {
+        val sent = departure ?: return@LaunchedEffect
+        sent.fade.animateTo(1f, tween(140))
+        if (departure === sent) departure = null
+    }
+    LaunchedEffect(sentCount) {
+        if (sentCount == 0) return@LaunchedEffect
+        nudge.snapTo(1f)
+        nudge.animateTo(0f, softSpring())
+    }
     val closeForKeyboard = {
         if (emojiOpen) {
             emojiOpen = false
@@ -227,7 +264,7 @@ fun InputBar(
                     .heightIn(min = 44.dp)
                     .padding(horizontal = 8.dp, vertical = 8.dp),
             ) {
-                if (value.text.isEmpty()) Text(placeholder, color = androidx.compose.ui.graphics.lerp(Panel, Ink, 0.72f), fontSize = 17.5.sp)
+                if (value.text.isEmpty() && departure == null) Text(placeholder, color = androidx.compose.ui.graphics.lerp(Panel, Ink, 0.72f), fontSize = 17.5.sp)
                 BasicTextField(
                     value = value,
                     onValueChange = {
@@ -235,7 +272,7 @@ fun InputBar(
                         value = it
                     },
                     maxLines = 6,
-                    textStyle = TextStyle(color = Ink, fontSize = 17.5.sp, lineHeight = 23.sp),
+                    textStyle = MessageTextStyle.copy(color = Ink),
                     cursorBrush = SolidColor(Chroma),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier
@@ -248,6 +285,23 @@ fun InputBar(
                             }
                         },
                 )
+                if (value.text.isEmpty()) departure?.let { sent ->
+                    Box(Modifier.matchParentSize()) {
+                        Text(
+                            sent.text,
+                            color = Ink,
+                            style = MessageTextStyle,
+                            maxLines = 6,
+                            modifier = Modifier
+                                .wrapContentHeight(Alignment.Top, unbounded = true)
+                                .clearAndSetSemantics { }
+                                .graphicsLayer {
+                                    alpha = 1f - sent.fade.value
+                                    translationY = -6.dp.toPx() * sent.fade.value
+                                },
+                        )
+                    }
+                }
             }
             BarButton(R.drawable.ic_attach, "Attach", active = false, onClick = onAttach)
             if (onEscrow != null) BarButton(R.drawable.ic_escrow, "Escrow mode", active = false, onClick = onEscrow)
@@ -264,7 +318,7 @@ fun InputBar(
                 .background(Chroma)
                 .clickable(interactionSource = sendSource, indication = null) {
                     when {
-                        ready -> if (onSend(value.text.trim())) value = TextFieldValue("")
+                        ready -> if (onSend(value.text.trim())) finishSend()
                         onMic != null -> onMic()
                     }
                 },
@@ -280,6 +334,7 @@ fun InputBar(
                         alpha = 1f - sendTurn
                         scaleX = 1f - sendTurn * 0.5f
                         scaleY = 1f - sendTurn * 0.5f
+                        translationY = if (motion) -3.dp.toPx() * nudge.value else 0f
                     },
             )
             Icon(

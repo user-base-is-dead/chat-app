@@ -27,11 +27,14 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,8 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalConfiguration
@@ -64,17 +65,20 @@ import com.civenth.app.ui.theme.Ink
 import com.civenth.app.ui.theme.InkMuted
 import com.civenth.app.ui.theme.Panel
 import com.civenth.app.ui.theme.bouncySpring
+import com.civenth.app.ui.theme.failedStatusShake
+import com.civenth.app.ui.theme.messageEntrance
+import com.civenth.app.ui.theme.movingCorner
 
 private val tailFill = PathParser()
     .parsePathString("M10.5 0C10.5 6 7.5 10.5 2 13.2C0.6 13.9 1 15.5 2.6 15.5H12V0Z")
     .toPath()
-private fun ContentDrawScope.drawTail(mine: Boolean) {
+private fun ContentDrawScope.drawTail(mine: Boolean, opacity: Float) {
     val unit = 1.dp.toPx()
     val top = size.height - 16 * unit
     val left = if (mine) size.width + 10 * unit else -10 * unit
     translate(left, top) {
         scale(if (mine) -unit else unit, unit, pivot = Offset.Zero) {
-            drawPath(tailFill, if (mine) BubbleMine else BubbleOther)
+            drawPath(tailFill, (if (mine) BubbleMine else BubbleOther).copy(alpha = opacity))
         }
     }
 }
@@ -87,6 +91,7 @@ fun MessageBubble(
     groupStart: Boolean,
     groupEnd: Boolean,
     animateIn: Boolean,
+    animateCorner: Boolean,
     focused: Boolean,
     showSender: Boolean = false,
     firstOfSender: Boolean = false,
@@ -105,50 +110,24 @@ fun MessageBubble(
     val mine = message.mine && channelName == null
     val senderLabel = channelName ?: message.senderName.ifEmpty { "Deleted Account" }
     var menuOpen by remember { mutableStateOf(false) }
-    val appear = remember { Animatable(if (animateIn) 0f else 1f) }
     val ring by animateFloatAsState(
         targetValue = if (focused) 1f else 0f,
         animationSpec = tween(if (focused) 120 else 1_200),
         label = "ring",
     )
-    val big = 18.dp
-    val small = 18.dp
-    val shape = remember(mine, groupStart, groupEnd) {
-    if (mine) {
-        RoundedCornerShape(
-            topStart = big,
-            topEnd = if (groupStart) big else small,
-            bottomEnd = if (groupEnd) 0.dp else small,
-            bottomStart = big,
-        )
-    } else {
-        RoundedCornerShape(
-            topStart = if (groupStart) big else small,
-            topEnd = big,
-            bottomEnd = big,
-            bottomStart = if (groupEnd) 0.dp else small,
-        )
-    }
+    val corner = movingCorner(if (groupEnd) 0.dp else 18.dp, animateCorner)
+    val shape = remember(mine, corner) {
+        val round = androidx.compose.foundation.shape.CornerSize(18.dp)
+        RoundedCornerShape(round, round, if (mine) corner else round, if (mine) round else corner)
     }
     val maxWidth = (LocalConfiguration.current.screenWidthDp * 0.76f).dp
-
-    LaunchedEffect(Unit) {
-        if (animateIn) appear.animateTo(1f, bouncySpring())
-    }
 
     Box(
         contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart,
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = if (groupStart) 10.dp else 0.dp)
-            .graphicsLayer {
-                val progress = appear.value
-                alpha = progress.coerceIn(0f, 1f)
-                scaleX = 0.82f + 0.18f * progress
-                scaleY = 0.82f + 0.18f * progress
-                translationY = (1f - progress) * 18.dp.toPx()
-                transformOrigin = TransformOrigin(if (mine) 1f else 0f, 1f)
-            },
+            .messageEntrance(animateIn, message.mine),
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
         if (showSender) {
@@ -162,12 +141,13 @@ fun MessageBubble(
                     .then(if (post) Modifier.width(maxWidth) else Modifier.widthIn(max = maxWidth))
                     .drawWithContent {
                         drawContent()
-                        if (groupEnd) drawTail(mine)
+                        val tail = 1f - (corner.toPx(size, this) / 18.dp.toPx()).coerceIn(0f, 1f)
+                        if (tail > 0f) drawTail(mine, tail)
                     }
-                    .background(if (mine) BubbleMine else BubbleOther, shape)
                     .drawBehind {
-                        if (ring == 0f) return@drawBehind
-                        drawOutline(shape.createOutline(size, layoutDirection, this), Chroma.copy(alpha = 0.28f * ring))
+                        val outline = shape.createOutline(size, layoutDirection, this)
+                        drawOutline(outline, if (mine) BubbleMine else BubbleOther)
+                        if (ring > 0f) drawOutline(outline, Chroma.copy(alpha = 0.28f * ring))
                     }
                     .combinedClickable(onClick = { menuOpen = true }, onLongClick = { menuOpen = true })
                     .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
@@ -211,7 +191,7 @@ fun MessageBubble(
                         color = if (mine) BubbleMineMuted else BubbleMuted,
                         fontSize = 13.5.sp,
                     )
-                    if (mine && !(hideTicks && message.state == SendState.Sent)) StatusMark(message.state, read)
+                    if (message.mine && !(hideTicks && message.state == SendState.Sent)) StatusMark(message.state, read)
                 }
                 }
             }
@@ -257,22 +237,33 @@ fun MenuItem(label: String, danger: Boolean = false, onClick: () -> Unit) {
 }
 
 @Composable
-private fun StatusMark(state: SendState, read: Boolean) {
+internal fun StatusMark(state: SendState, read: Boolean, modifier: Modifier = Modifier) {
     val icon = when {
         state == SendState.Sending -> R.drawable.ic_clock
         state == SendState.Failed -> R.drawable.ic_failed
         read -> R.drawable.ic_double_tick
         else -> R.drawable.ic_tick
     }
-    Icon(
-        painter = painterResource(icon),
-        contentDescription = when {
-            state == SendState.Sending -> "Sending"
-            state == SendState.Failed -> "Not sent"
-            read -> "Read"
-            else -> "Sent"
+    AnimatedContent(
+        targetState = icon,
+        modifier = modifier.size(16.dp).failedStatusShake(state == SendState.Failed),
+        contentAlignment = Alignment.Center,
+        transitionSpec = {
+            ((fadeIn(tween(120)) + scaleIn(bouncySpring(), initialScale = 0.84f)) togetherWith
+                fadeOut(tween(120))).using(null)
         },
-        tint = if (state == SendState.Failed) BubbleMineFailed else BubbleMineMuted,
-        modifier = Modifier.size(if (state == SendState.Sending) 13.dp else 16.dp),
-    )
+        label = "messageStatus",
+    ) { mark ->
+        Icon(
+            painter = painterResource(mark),
+            contentDescription = when (mark) {
+                R.drawable.ic_clock -> "Sending"
+                R.drawable.ic_failed -> "Not sent"
+                R.drawable.ic_double_tick -> "Read"
+                else -> "Sent"
+            },
+            tint = if (mark == R.drawable.ic_failed) BubbleMineFailed else BubbleMineMuted,
+            modifier = Modifier.size(if (mark == R.drawable.ic_clock) 13.dp else 16.dp),
+        )
+    }
 }
