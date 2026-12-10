@@ -5,6 +5,7 @@
 #include <fstream>
 
 #include "core/app/AppVersions.h"
+#include "core/database/Database.h"
 #include "core/http/ApiError.h"
 
 namespace features::app
@@ -15,6 +16,26 @@ drogon::Task<drogon::HttpResponsePtr> AppController::version(drogon::HttpRequest
     if (platform != "android" && platform != "web")
         co_return core::http::errorResponse(
             core::http::ApiError(drogon::k400BadRequest, "invalid_platform", "platform must be android or web"));
+    if (request->getParameter("history") == "1")
+    {
+        const auto releases = co_await core::database::client()->execSqlCoro(
+            "SELECT version_code, version_name, notes, (extract(epoch FROM created_at) * 1000)::bigint AS created_at_ms "
+            "FROM app_releases WHERE platform = $1 ORDER BY version_code DESC",
+            platform);
+        Json::Value body(Json::objectValue);
+        Json::Value history(Json::arrayValue);
+        for (const auto &row : releases)
+        {
+            Json::Value release(Json::objectValue);
+            release["versionCode"] = row["version_code"].as<int>();
+            release["versionName"] = row["version_name"].as<std::string>();
+            release["notes"] = row["notes"].as<std::string>();
+            release["createdAt"] = static_cast<Json::Int64>(row["created_at_ms"].as<int64_t>());
+            history.append(std::move(release));
+        }
+        body["history"] = std::move(history);
+        co_return core::http::jsonResponse(body);
+    }
     const auto version = core::app::versionInfo(platform);
     if (!version)
         co_return core::http::errorResponse(

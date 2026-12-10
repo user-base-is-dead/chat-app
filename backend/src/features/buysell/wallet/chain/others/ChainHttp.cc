@@ -48,7 +48,8 @@ int64_t reserveSlot(const std::string &host)
     return start - now;
 }
 
-drogon::Task<HttpReply> send(std::string base, std::string path, drogon::HttpMethod method, std::string body, std::string type, std::string apiKey = "")
+drogon::Task<HttpReply> send(std::string base, std::string path, drogon::HttpMethod method, std::string body, std::string type,
+                            std::string apiKey = "", bool returnHttpErrors = false)
 {
     const auto slash = base.find('/', 8);
     const auto host = base.substr(0, slash);
@@ -82,7 +83,7 @@ drogon::Task<HttpReply> send(std::string base, std::string path, drogon::HttpMet
         LOG_WARN << "Chain host failed " << host << ": " << error.what();
         throw ChainUnavailable();
     }
-    if (reply.status == 429 || reply.status >= 502)
+    if (!returnHttpErrors && (reply.status == 429 || reply.status >= 502))
     {
         LOG_WARN << "Chain host answered " << reply.status << " " << host;
         throw ChainUnavailable();
@@ -155,9 +156,9 @@ drogon::Task<HttpReply> ChainHttp::get(std::string base, std::string path)
     co_return co_await send(base, path, drogon::Get, "", "");
 }
 
-drogon::Task<HttpReply> ChainHttp::post(std::string base, std::string path, std::string body, std::string type)
+drogon::Task<HttpReply> ChainHttp::post(std::string base, std::string path, std::string body, std::string type, bool returnHttpErrors)
 {
-    co_return co_await send(base, path, drogon::Post, body, type);
+    co_return co_await send(base, path, drogon::Post, body, type, "", returnHttpErrors);
 }
 
 drogon::Task<Json::Value> ChainHttp::getJson(std::string base, std::string path, std::string apiKey)
