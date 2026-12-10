@@ -241,7 +241,7 @@ drogon::Task<HistoryPage> indexPage(int64_t walletId, const Network &network, co
     const auto end = cursor.empty() ? nowMs() : std::stoll(cursor.substr(0, bar));
     const auto token = bar == std::string::npos ? std::string() : cursor.substr(bar + 1);
     const auto first = historyIndexStart(network);
-    const auto start = std::max(end - kWindowMs, first);
+    const auto start = std::max<int64_t>(end - kWindowMs, first);
     const auto reply = co_await historyIndexPage(network, address, start, end, token, kPageCount);
     co_await addIndexed(page.movements, walletId, network, address, reply.records);
     if (!reply.nextToken.empty() && reply.nextToken != token)

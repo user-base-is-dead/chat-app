@@ -33,7 +33,7 @@ drogon::Task<drogon::HttpResponsePtr> AuthController::registerUser(drogon::HttpR
 {
     try
     {
-        takeTurn("auth.register", request->peerAddr().toIp(), kSignupsPerAddress);
+        takeTurn("auth.register", core::http::clientIp(request), kSignupsPerAddress);
         const auto &body = requireJson(request);
         auto user = co_await service_.registerUser(
             stringField(body, "displayName"), stringField(body, "username"), stringField(body, "password"));
@@ -51,7 +51,7 @@ drogon::Task<drogon::HttpResponsePtr> AuthController::login(drogon::HttpRequestP
 {
     try
     {
-        takeTurn("auth.login.address", request->peerAddr().toIp(), kLoginsPerAddress);
+        takeTurn("auth.login.address", core::http::clientIp(request), kLoginsPerAddress);
         const auto &body = requireJson(request);
         const auto username = stringField(body, "username");
         if (username.size() > 32)

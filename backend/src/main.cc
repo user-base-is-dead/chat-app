@@ -6,6 +6,7 @@
 #include "core/app/AppVersions.h"
 #include "core/config/Settings.h"
 #include "core/http/ApiError.h"
+#include "core/http/RateLimit.h"
 #include "core/database/Database.h"
 #include "core/security/Password.h"
 #include "features/buysell/wallet/activity/MovementScanner.h"
@@ -72,7 +73,8 @@ int main()
     drogon::app().registerPostRoutingAdvice(
         [](const drogon::HttpRequestPtr &request, drogon::AdviceCallback &&stop, drogon::AdviceChainCallback &&next) {
             const auto &path = request->path();
-            if (core::config::settings().walletLocalOnly && isWalletPath(path) && !request->peerAddr().isLoopbackIp())
+            if (core::config::settings().walletLocalOnly && isWalletPath(path) &&
+                (!request->peerAddr().isLoopbackIp() || core::http::viaProxy(request)))
             {
                 stop(core::http::errorResponse(core::http::ApiError(
                     drogon::k403Forbidden, "wallet_local_only", "The wallet works only on the main computer for now")));

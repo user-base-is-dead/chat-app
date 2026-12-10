@@ -59,4 +59,14 @@ void takeTurn(const std::string &action, const std::string &key, size_t perMinut
         throw ApiError(drogon::k429TooManyRequests, "too_many_requests", "Too many requests. Wait a minute and try again.");
     times.push_back(now);
 }
+
+bool viaProxy(const drogon::HttpRequestPtr &request)
+{
+    return request->peerAddr().isLoopbackIp() && !request->getHeader("x-real-ip").empty();
+}
+
+std::string clientIp(const drogon::HttpRequestPtr &request)
+{
+    return viaProxy(request) ? request->getHeader("x-real-ip") : request->peerAddr().toIp();
+}
 }

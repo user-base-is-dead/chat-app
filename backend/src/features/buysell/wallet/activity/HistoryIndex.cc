@@ -1,9 +1,10 @@
 #include "features/buysell/wallet/activity/HistoryIndex.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cctype>
-#include <ctime>
+#include <format>
 #include <map>
 #include <mutex>
 #include <sstream>
@@ -53,22 +54,14 @@ std::string envText(const char *name)
 
 std::string isoOf(int64_t ms)
 {
-    const std::time_t seconds = ms / 1000;
-    std::tm parts{};
-    gmtime_s(&parts, &seconds);
-    char text[32];
-    std::strftime(text, sizeof(text), "%Y-%m-%dT%H:%M:%SZ", &parts);
-    return text;
+    const std::chrono::sys_seconds time{std::chrono::seconds{ms / 1000}};
+    return std::format("{:%Y-%m-%dT%H:%M:%SZ}", time);
 }
 
 std::string httpDate()
 {
-    const std::time_t now = std::time(nullptr);
-    std::tm parts{};
-    gmtime_s(&parts, &now);
-    char text[40];
-    std::strftime(text, sizeof(text), "%a, %d %b %Y %H:%M:%S GMT", &parts);
-    return text;
+    const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
+    return std::format("{:%a, %d %b %Y %H:%M:%S GMT}", now);
 }
 
 std::string randomNonce()
@@ -118,10 +111,8 @@ int64_t historyIndexStart(const Network &network)
 {
     const auto found = kStartYear.find(historyIndexChain(network));
     const int year = found == kStartYear.end() ? 2020 : found->second;
-    std::tm parts{};
-    parts.tm_year = year - 1900;
-    parts.tm_mday = 1;
-    return static_cast<int64_t>(_mkgmtime(&parts)) * 1000;
+    const std::chrono::sys_days start{std::chrono::year{year} / 1 / 1};
+    return std::chrono::duration_cast<std::chrono::milliseconds>(start.time_since_epoch()).count();
 }
 
 std::string checksumAddress(const std::string &address)
